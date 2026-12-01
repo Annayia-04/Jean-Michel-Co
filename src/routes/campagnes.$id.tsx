@@ -131,7 +131,7 @@ function CampaignPage() {
 
   return (
     <AppShell>
-      <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">← Toutes les campagnes</Link>
+      <Link to="/rh" className="text-sm text-muted-foreground hover:text-foreground">← Toutes les campagnes</Link>
       <header className="mt-4 mb-10 flex flex-wrap items-end justify-between gap-6">
         <div>
           <p className="text-sm uppercase tracking-[0.18em] text-primary">
@@ -184,7 +184,7 @@ function CampaignPage() {
                                 ),
                             },
                           });
-                          await navigate({ to: "/" });
+                          await navigate({ to: "/rh" });
                         } catch (error) {
                           console.error(error);
                           toast.error("La mise à la corbeille a échoué.");

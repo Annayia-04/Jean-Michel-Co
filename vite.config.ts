@@ -22,6 +22,9 @@ export default defineConfig({
     server: { host: "127.0.0.1" },
     preview: { host: "127.0.0.1" },
   },
+  // L'outil s'installe et tourne sur le PC de l'utilisatrice (base embarquée, OCR natif) :
+  // serveur Node local plutôt que la cible Cloudflare par défaut de Lovable.
+  nitro: { preset: "node-server" },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

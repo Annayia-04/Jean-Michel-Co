@@ -26,6 +26,7 @@ export const KINDS = [
   "IMMATRICULATION",
   "REFERENCE",
   "INITIALES",
+  "AUTRE",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -313,15 +314,19 @@ const looksLikeName = (s: string) => {
 
 // Noms de personnes trouvés hors des règles : en-tête de CV (« LÉA FONTANEL »), auteur du fichier
 // (« Camille FERRAND ») et e-mail de la forme prenom.nom@ retrouvé en clair dans le texte.
-function collectNames(text: string, fileName: string, metaAuthor: string): string[] {
-  const out: string[] = [];
+// Mots qui font d'un en-tête un nom d'entreprise et non de personne (« CÉVENNES ASSURANCES MUTUELLES »).
+const COMPANY_WORDS =
+  /(?<![\p{L}])(?:assurances?|mutuelles?|soci[ée]t[ée]|sarl|sas|sasu|eurl|groupe|cabinet|agence|imprimerie|banque|boulangerie|garage|atelier|studio|h[ôo]tel|laboratoire|clinique|signal[ée]tique|services?|conseil|immobili[eè]re?)(?![\p{L}])/iu;
+
+function collectNames(text: string, fileName: string, metaAuthor: string): { kind: Kind; value: string }[] {
+  const out: { kind: Kind; value: string }[] = [];
   const { header } = detectNameTokens(text, fileName, metaAuthor);
-  if (header) out.push(header);
-  if (looksLikeName(metaAuthor)) out.push(metaAuthor.trim());
+  if (header) out.push({ kind: COMPANY_WORDS.test(header) ? "ENTREPRISE" : "PERSONNE", value: header });
+  if (looksLikeName(metaAuthor)) out.push({ kind: COMPANY_WORDS.test(metaAuthor) ? "ENTREPRISE" : "PERSONNE", value: metaAuthor.trim() });
   for (const m of text.matchAll(/([\p{L}-]+)[._]([\p{L}-]+)@/gu)) {
     for (const pair of [`${m[1]} ${m[2]}`, `${m[2]} ${m[1]}`]) {
       const found = text.match(flexPattern(pair))?.[0];
-      if (found && looksLikeName(found)) out.push(found);
+      if (found && looksLikeName(found)) out.push({ kind: "PERSONNE", value: found });
     }
   }
   return out;
@@ -339,7 +344,9 @@ function findEntry(table: Table, kind: Kind, value: string) {
   return table.entries.find((e) => e.kind === kind && [e.value, ...e.variants].some((v) => keyOf(kind, v) === k));
 }
 
-function getOrCreate(table: Table, kind: Kind, value: string): Entry {
+function getOrCreate(table: Table, kind: Kind, raw: string): Entry {
+  // Valeur rangée sur une seule ligne (une adresse coupée par un retour à la ligne dans le PDF).
+  const value = raw.replace(/\s+/g, " ").trim();
   const found = findEntry(table, kind, value);
   if (found) {
     if (!found.variants.includes(value) && found.value !== value) found.variants.push(value);
@@ -363,9 +370,7 @@ export function pseudonymize(text: string, table: Table, options: PseudonymizeOp
   // termes manuels, et tout ce que la table connaît déjà (cohérence d'un document à l'autre).
   type Wanted = { kind: Kind; value: string; capitalOnly?: boolean; canonical?: string | undefined };
   const propagate: Wanted[] = [];
-  for (const name of collectNames(text, options.fileName ?? "", options.metaAuthor ?? "")) {
-    propagate.push({ kind: "PERSONNE", value: name });
-  }
+  for (const found of collectNames(text, options.fileName ?? "", options.metaAuthor ?? "")) propagate.push(found);
   for (const m of options.manual ?? []) propagate.push(m);
   for (const s of spans) if (s.kind === "PERSONNE" || s.kind === "ENTREPRISE") propagate.push(s);
   for (const e of table.entries) {

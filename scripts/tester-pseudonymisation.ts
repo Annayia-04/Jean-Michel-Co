@@ -9,7 +9,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { emptyTable, normalize, pseudonymize, restore } from "../src/lib/pseudonymize";
-import { readCv } from "../src/server/documents";
+import { readDocument as readCv } from "../src/server/ocr";
 
 type Sensible = { valeur: string; categorie: string; politique: string };
 type Doc = { fichier: string; type: string; format: string; sensibles: Sensible[]; aGarder: string[] };
