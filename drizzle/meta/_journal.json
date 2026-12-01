@@ -71,6 +71,13 @@
       "when": 1796133904873,
       "tag": "0009_documents_stockes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796136924359,
+      "tag": "0010_reponses_ia",
+      "breakpoints": true
     }
   ]
 }
