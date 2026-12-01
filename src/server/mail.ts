@@ -1,15 +1,15 @@
-import { appendFile, mkdir } from "node:fs/promises";
+import { appendFile } from "node:fs/promises";
+import { join } from "node:path";
+import { dataDir } from "./data-dir";
 import { getGmailCredentials } from "./settings";
 
 // Envoi des e-mails de l'application (codes de double authentification) par le SMTP de Gmail,
 // avec l'adresse et le mot de passe d'application des Paramètres (boîte Gmail).
 // Sur la base de développement (sans DATABASE_URL), un message adressé à un domaine réservé
 // aux tests (.test, .localhost, example.com…) ou envoyé sans boîte Gmail configurée n'est
-// jamais envoyé : il est écrit dans .data/mail-outbox.log.
+// jamais envoyé : il est écrit dans mail-outbox.log, dans le dossier des données (data-dir.ts).
 
 export type MailMessage = { to: string; subject: string; text: string };
-
-const OUTBOX = ".data/mail-outbox.log";
 
 const TEST_DOMAIN = /@(?:[^@]+\.)?(?:test|localhost|invalid|example|example\.(?:com|net|org))$/i;
 
@@ -23,7 +23,6 @@ function friendlyError(error: unknown) {
 }
 
 async function writeOutbox(message: MailMessage) {
-  await mkdir(".data", { recursive: true });
   const entry = [
     `--- ${new Date().toISOString()}`,
     `À : ${message.to}`,
@@ -33,7 +32,7 @@ async function writeOutbox(message: MailMessage) {
     "",
     "",
   ].join("\n");
-  await appendFile(OUTBOX, entry, "utf8");
+  await appendFile(join(dataDir(), "mail-outbox.log"), entry, "utf8");
 }
 
 export async function sendMail(message: MailMessage) {

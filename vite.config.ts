@@ -16,6 +16,12 @@ for (const [key, value] of Object.entries(
 }
 
 export default defineConfig({
+  // Sécurité : le serveur n'écoute que sur cette machine (127.0.0.1), jamais sur le réseau local.
+  // Par défaut, la configuration Lovable écoute sur toutes les interfaces (« :: »).
+  vite: {
+    server: { host: "127.0.0.1" },
+    preview: { host: "127.0.0.1" },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

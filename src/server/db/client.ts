@@ -20,12 +20,14 @@ async function connect(): Promise<Db> {
     const { drizzle } = await import("drizzle-orm/node-postgres");
     return drizzle(new Pool({ connectionString: url }), { schema }) as unknown as Db;
   }
-  // Développement : PostgreSQL embarqué, stocké dans .data/pglite.
-  const { mkdirSync } = await import("node:fs");
+  // Développement : PostgreSQL embarqué, stocké hors du projet (voir data-dir.ts).
+  const { join } = await import("node:path");
+  const { dataDir, migrateLegacyDatabase } = await import("../data-dir");
   const { PGlite } = await import("@electric-sql/pglite");
   const { drizzle } = await import("drizzle-orm/pglite");
-  mkdirSync(".data", { recursive: true });
-  return drizzle(new PGlite(".data/pglite"), { schema }) as unknown as Db;
+  const path = join(dataDir(), "pglite");
+  migrateLegacyDatabase(path);
+  return drizzle(new PGlite(path), { schema }) as unknown as Db;
 }
 
 async function migrate(db: Db) {
