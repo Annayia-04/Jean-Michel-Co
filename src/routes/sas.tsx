@@ -2,6 +2,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { SimpleMarkdown } from "@/components/SimpleMarkdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -711,15 +712,16 @@ function SasPage() {
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 id="restitution-title" className="font-display text-2xl font-semibold">Réponse avec les vrais noms</h2>
             <p className="rounded-md bg-secondary px-3 py-1 text-sm">
-              Tâche complète en {duration(taskSeconds)} · relecture {duration(reviewSeconds)}
+              Tâche complète en {duration(taskSeconds)}
+              {reviewSeconds > 0 ? ` · relecture ${duration(reviewSeconds)}` : ""}
             </p>
           </div>
           <p className="mt-2 text-sm text-muted-foreground" aria-live="polite">
             {restored.replaced} étiquette{restored.replaced > 1 ? "s" : ""} remplacée{restored.replaced > 1 ? "s" : ""}.
             {restored.unknown.length > 0 && ` Inconnues (laissées telles quelles) : ${restored.unknown.join(", ")}.`}
           </p>
-          <div className="mt-4 max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background p-4 text-sm">
-            {restored.restored}
+          <div className="mt-4 max-h-[32rem] overflow-auto rounded-md border border-border bg-background p-4">
+            <SimpleMarkdown text={restored.restored} />
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             Ce texte contient de nouveau des données confidentielles : ne le recollez pas dans une IA.
