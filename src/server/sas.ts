@@ -19,9 +19,9 @@ import {
   type SasGroup,
   type SasPreview,
 } from "../lib/sas";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "./db/client";
-import { sasDocuments, user } from "./db/schema";
+import { sasAnswers, sasDocuments, user } from "./db/schema";
 import { openAiErrorMessage } from "./openai-errors";
 import { purgeExpired } from "./purge";
 import { getOpenAiConfig } from "./settings";
@@ -178,12 +178,11 @@ export async function previewDocument(id: string, choices: ReviewChoices) {
 
 const VALIDATED = () => join(dataDir(), "valides");
 
-// Validation : la table est mise à jour et enregistrée, la version étiquetée est déposée dans le
-// dossier « valides » (lu par le connecteur Claude Desktop), et le texte d'origine est oublié.
-export async function validateDocument(id: string, choices: ReviewChoices) {
+// Commun à « Valider » et « Stocker seulement » : la relecture est appliquée à la table (contrôle de
+// fuite, lecture-modification-écriture sous verrou), puis le fichier d'origine et sa version
+// étiquetée sont enregistrés dans « Documents ». Le texte d'origine est ensuite oublié.
+async function saveReviewed(id: string, choices: ReviewChoices, userId: string) {
   const p = get(id);
-  // Lecture, mise à jour et écriture de la table en une seule opération (pas de perte si deux
-  // documents sont validés en même temps).
   const preview = await updateTable((table) => {
     const result = buildPreview(id, p, table, choices);
     if (result.leaks.length) {
@@ -191,6 +190,25 @@ export async function validateDocument(id: string, choices: ReviewChoices) {
     }
     return result;
   });
+  const db = await getDb();
+  const [row] = await db
+    .insert(sasDocuments)
+    .values({
+      fileName: p.fileName,
+      fileData: p.bytes,
+      docType: preview.docType,
+      labeledText: preview.labeledText,
+      createdBy: userId,
+    })
+    .returning({ id: sasDocuments.id });
+  pending.delete(id);
+  return { preview, storedId: row?.id ?? "" };
+}
+
+// Validation : document enregistré automatiquement dans « Documents », et sa version étiquetée
+// déposée dans le dossier « valides » (lu par le connecteur Claude Desktop).
+export async function validateDocument(id: string, choices: ReviewChoices, userId: string) {
+  const { preview, storedId } = await saveReviewed(id, choices, userId);
 
   // Ni l'identifiant ni le titre ne reprennent le nom du fichier : il contient souvent un nom de
   // personne (« CV_Lea_Fontanel.pdf ») et ce dossier est lu par le connecteur Claude Desktop.
@@ -210,9 +228,7 @@ export async function validateDocument(id: string, choices: ReviewChoices) {
   const target = join(dir, `${fileId}.json`);
   await writeFile(`${target}.tmp`, JSON.stringify(record, null, 2), "utf8");
   await rename(`${target}.tmp`, target);
-
-  pending.delete(id);
-  return { ...preview, validatedId: fileId };
+  return { ...preview, validatedId: fileId, storedId };
 }
 
 export function forgetDocument(id: string) {
@@ -222,27 +238,8 @@ export function forgetDocument(id: string) {
 // « Stocker seulement » : la relecture est validée (table mise à jour, contrôle de fuite), puis le
 // fichier d'origine et sa version étiquetée sont enregistrés dans la base locale. Rien ne part vers l'IA.
 export async function storeDocument(id: string, choices: ReviewChoices, userId: string) {
-  const p = get(id);
-  const preview = await updateTable((table) => {
-    const result = buildPreview(id, p, table, choices);
-    if (result.leaks.length) {
-      throw new Error(`Données encore visibles : ${result.leaks.join(", ")}. Masquez-les avant de stocker.`);
-    }
-    return result;
-  });
-  const db = await getDb();
-  const [row] = await db
-    .insert(sasDocuments)
-    .values({
-      fileName: p.fileName,
-      fileData: p.bytes,
-      docType: preview.docType,
-      labeledText: preview.labeledText,
-      createdBy: userId,
-    })
-    .returning({ id: sasDocuments.id });
-  pending.delete(id);
-  return { ...preview, storedId: row?.id ?? "" };
+  const { preview, storedId } = await saveReviewed(id, choices, userId);
+  return { ...preview, storedId };
 }
 
 const isDocType = (t: string): t is DocType => t in DOC_TYPES;
@@ -257,6 +254,7 @@ export async function listStoredDocuments() {
       docType: sasDocuments.docType,
       createdAt: sasDocuments.createdAt,
       author: user.name,
+      answers: sql<number>`(select count(*)::int from ${sasAnswers} where ${sasAnswers.documentId} = ${sasDocuments.id})`,
     })
     .from(sasDocuments)
     .leftJoin(user, eq(user.id, sasDocuments.createdBy))
@@ -315,7 +313,43 @@ Tu reçois des documents pseudonymisés : les étiquettes entre crochets ([PERSO
 Reprends-les exactement telles quelles dans ta réponse, sans jamais chercher à deviner ce qu'elles cachent.
 Réponds en français, de façon claire et structurée (titres, listes), sans tableau Markdown.`;
 
-export async function askAi(labeledText: string, request: string) {
+// Réponse conservée avec le document (telle qu'échangée avec l'IA, donc étiquetée).
+export async function saveAnswer(documentId: string, request: string, answerLabeled: string, userId: string) {
+  const db = await getDb();
+  const [doc] = await db
+    .select({ id: sasDocuments.id })
+    .from(sasDocuments)
+    .where(and(eq(sasDocuments.id, documentId), isNull(sasDocuments.deletedAt)));
+  if (!doc) return;
+  await db.insert(sasAnswers).values({ documentId, request, answerLabeled, createdBy: userId });
+}
+
+// Réponses déjà obtenues sur un document, avec les vrais noms remis (affichage local uniquement).
+export async function listAnswers(documentId: string) {
+  const db = await getDb();
+  const rows = await db
+    .select({
+      id: sasAnswers.id,
+      request: sasAnswers.request,
+      answerLabeled: sasAnswers.answerLabeled,
+      createdAt: sasAnswers.createdAt,
+      author: user.name,
+    })
+    .from(sasAnswers)
+    .leftJoin(user, eq(user.id, sasAnswers.createdBy))
+    .where(eq(sasAnswers.documentId, documentId))
+    .orderBy(asc(sasAnswers.createdAt));
+  const table = await loadTable();
+  return rows.map((r) => ({
+    id: r.id,
+    request: r.request,
+    answer: restore(r.answerLabeled, table),
+    createdAt: r.createdAt.toISOString(),
+    author: r.author,
+  }));
+}
+
+export async function askAi(labeledText: string, request: string, documentId?: string, userId?: string) {
   const table = await loadTable();
   const leaks = findLeaks(labeledText, table);
   if (leaks.length) {
@@ -342,6 +376,7 @@ export async function askAi(labeledText: string, request: string) {
     throw new Error(openAiErrorMessage(error, model));
   }
   if (!answer) throw new Error("Réponse vide de l'IA : réessayez.");
+  if (documentId && userId) await saveAnswer(documentId, request, answer, userId);
   return { answer, ...(await restoreAnswer(answer)) };
 }
 
