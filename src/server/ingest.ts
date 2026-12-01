@@ -14,6 +14,8 @@ export type IngestResult = {
   ok: boolean;
   message: string;
   candidateId?: string;
+  // Texte extrait : le CV attend sa relecture (sinon il est marqué illisible).
+  toReview?: boolean;
 };
 
 type IngestInput = {
@@ -87,6 +89,7 @@ export async function ingestCv(input: IngestInput): Promise<IngestResult> {
     fileName,
     ok: true,
     candidateId: created.id,
+    toReview: cv.readable,
     message: cv.readable
       ? `Anonymisé (${n} élément${n > 1 ? "s" : ""} masqué${n > 1 ? "s" : ""}).`
       : "Texte illisible (CV scanné ?) : à traiter manuellement.",

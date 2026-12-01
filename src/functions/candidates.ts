@@ -8,7 +8,7 @@ import { analyzeCandidateById, reanalyzeCandidateById } from "@/server/candidate
 import { getDb } from "@/server/db/client";
 import { campaigns, candidates, criteria, events, user } from "@/server/db/schema";
 import { logEvent } from "@/server/events";
-import { ingestCv } from "@/server/ingest";
+import { ingestCv, type IngestResult } from "@/server/ingest";
 import { purgeExpired } from "@/server/purge";
 import { requireUser } from "./auth";
 
@@ -49,7 +49,7 @@ export const uploadCvs = createServerFn({ method: "POST" })
       .where(and(eq(campaigns.id, campaignId), isNull(campaigns.deletedAt)));
     if (!campaign) throw new Error("Campagne introuvable (ou dans la corbeille).");
 
-    const results: { fileName: string; ok: boolean; message: string }[] = [];
+    const results: IngestResult[] = [];
     for (const file of files) {
       const r = await ingestCv({
         campaignId,
@@ -58,7 +58,7 @@ export const uploadCvs = createServerFn({ method: "POST" })
         source: "Dépôt PDF",
         actorId: context.user.id,
       });
-      results.push({ fileName: r.fileName, ok: r.ok, message: r.message });
+      results.push(r);
     }
     return results;
   });
