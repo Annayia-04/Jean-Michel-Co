@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import { readCv, type CvContent } from "./documents";
 import { cleanText, isPdf } from "./pdf";
 
@@ -16,8 +15,13 @@ export function isImage(bytes: Uint8Array) {
 
 async function recognize(images: Uint8Array[]) {
   const { createWorker } = await import("tesseract.js");
-  const fra = createRequire(import.meta.url)("@tesseract.js-data/fra") as { langPath: string; gzip: boolean };
-  const worker = await createWorker("fra", 1, { langPath: fra.langPath, gzip: fra.gzip, cacheMethod: "none" });
+  // Import visible par la construction : le paquet du modèle est ainsi copié avec le serveur (Vercel).
+  const { default: fra } = await import("@tesseract.js-data/fra");
+  const worker = await createWorker("fra", 1, {
+    langPath: fra.langPath,
+    gzip: fra.gzip,
+    cacheMethod: "none",
+  });
   try {
     const pages: string[] = [];
     for (const image of images) {
@@ -35,7 +39,10 @@ async function pdfPagesAsImages(bytes: Uint8Array) {
   const pdf = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0 });
   const images: Uint8Array[] = [];
   for (let p = 1; p <= Math.min(pdf.numPages, MAX_PAGES); p++) {
-    const png = await renderPageAsImage(pdf, p, { canvasImport: () => import("@napi-rs/canvas"), scale: 2 });
+    const png = await renderPageAsImage(pdf, p, {
+      canvasImport: () => import("@napi-rs/canvas"),
+      scale: 2,
+    });
     images.push(new Uint8Array(png));
   }
   return { images, truncated: pdf.numPages > MAX_PAGES };
@@ -54,5 +61,11 @@ export async function readDocument(bytes: Uint8Array): Promise<ReadResult> {
   if (direct.readable || !isPdf(bytes)) return { ...direct, ocr: false };
   const { images, truncated } = await pdfPagesAsImages(bytes);
   const text = await recognize(images);
-  return { text, author: direct.author, readable: text.replace(/\s/g, "").length >= 200, ocr: true, truncated };
+  return {
+    text,
+    author: direct.author,
+    readable: text.replace(/\s/g, "").length >= 200,
+    ocr: true,
+    truncated,
+  };
 }

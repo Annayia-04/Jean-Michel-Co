@@ -27,8 +27,14 @@ export default defineConfig({
     optimizeDeps: { exclude: ["@napi-rs/canvas", "tesseract.js", "@tesseract.js-data/fra"] },
   },
   // L'outil s'installe et tourne sur le PC de l'utilisatrice (base embarquée, OCR natif) :
-  // serveur Node local plutôt que la cible Cloudflare par défaut de Lovable.
-  nitro: { preset: "node-server" },
+  // serveur Node local plutôt que la cible Cloudflare par défaut de Lovable. Sur Vercel (variable
+  // VERCEL fournie pendant la construction) : format Vercel, pour la démo en ligne.
+  nitro: {
+    preset: process.env["VERCEL"] ? "vercel" : "node-server",
+    // L'OCR lit des fichiers à côté de son code (script du « worker », modèle français) : ces
+    // paquets sont copiés tels quels au lieu d'être fondus dans le code serveur.
+    traceDeps: ["tesseract.js*", "tesseract.js-core*", "@tesseract.js-data/fra*"],
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
