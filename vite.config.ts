@@ -12,7 +12,9 @@ import { loadEnv } from "vite";
 for (const [key, value] of Object.entries(
   loadEnv(process.env["NODE_ENV"] ?? "development", process.cwd(), ""),
 )) {
-  process.env[key] ??= value;
+  // Un fichier écrit par Windows PowerShell 5.1 (Out-File -Encoding utf8) commence par un caractère
+  // invisible (BOM), collé au nom de la première variable : on le retire.
+  process.env[key.replace(/^﻿/, "")] ??= value;
 }
 
 export default defineConfig({
