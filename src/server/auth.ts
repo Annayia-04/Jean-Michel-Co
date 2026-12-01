@@ -31,9 +31,22 @@ function loginCodeMessage(to: string, code: string) {
   };
 }
 
+// « localhost » et « 127.0.0.1 » désignent la même machine : la connexion doit marcher avec les deux
+// adresses (sinon refus « origine invalide », affiché comme un mauvais mot de passe).
+function localOrigins() {
+  try {
+    const url = new URL(process.env["BETTER_AUTH_URL"] ?? "http://localhost:8080");
+    if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return [];
+    return ["localhost", "127.0.0.1"].map((h) => `${url.protocol}//${h}${url.port ? `:${url.port}` : ""}`);
+  } catch {
+    return [];
+  }
+}
+
 async function createAuth() {
   const db = await getDb();
   return betterAuth({
+    trustedOrigins: localOrigins(),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: { user, session, account, verification, twoFactor },
