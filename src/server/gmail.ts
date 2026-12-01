@@ -2,17 +2,18 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { isCvFile } from "../lib/candidate-types";
+import { guessDocType, type DocType } from "../lib/sas";
 import type { GmailSyncSummary } from "../lib/settings-schema";
 import { getDb } from "./db/client";
-import { campaigns, candidates } from "./db/schema";
+import { campaigns, candidates, mailSuggestions } from "./db/schema";
+import { readCv } from "./documents";
 import { logEvent } from "./events";
-import { ingestCv } from "./ingest";
 import { getGmailCredentials, getStoredSettings, patchSection } from "./settings";
 
-// Import des CV depuis Gmail par IMAP (imap.gmail.com, TLS) avec un mot de passe d'application.
-// Chaque campagne ouverte est reliée à un libellé ; les CV joints (PDF, Word, LibreOffice) des mails de ce libellé
-// deviennent des CV « à relire ». Le libellé « Importé dans Hackathon Oreegami » est ajouté ensuite, et la
-// référence du mail empêche tout doublon même si ce libellé est retiré.
+// Relève de la boîte Gmail par IMAP (imap.gmail.com, TLS) avec un mot de passe d'application.
+// Les pièces jointes des libellés de campagne (CV) et de la boîte de réception récente (autres
+// documents) deviennent des suggestions « proposées » : rien n'entre dans l'outil sans validation
+// (src/server/mail-suggestions.ts). La référence du mail empêche toute suggestion en double.
 
 const MAX_MESSAGE_BYTES = 30 * 1024 * 1024;
 
@@ -135,25 +136,25 @@ export async function syncGmail(actorId: string | null): Promise<GmailSyncSummar
           isNull(campaigns.deletedAt),
         ),
       );
-    if (targets.length === 0) {
-      message = "Aucune campagne ouverte n'est reliée à un libellé Gmail.";
-    } else {
-      const imap = client(creds.address, creds.password);
-      try {
-        await imap.connect();
-        const existing = new Set(userLabels(await imap.list()));
-        for (const target of targets) {
-          if (!existing.has(target.label)) {
-            counts.errors++;
-            continue;
-          }
-          await importLabel(imap, target, creds.importedLabel, actorId, counts);
+    // Relève : libellés des campagnes (CV) et boîte de réception récente (autres documents).
+    // Rien n'est importé : chaque pièce jointe devient une suggestion à valider.
+    const imap = client(creds.address, creds.password);
+    try {
+      await imap.connect();
+      const existing = new Set(userLabels(await imap.list()));
+      for (const target of targets) {
+        if (!existing.has(target.label)) {
+          counts.errors++;
+          continue;
         }
-      } finally {
-        await imap.logout().catch(() => {});
+        await collectMailbox(imap, { mailbox: target.label, campaignId: target.id }, counts);
       }
-      message = `${counts.imported} CV importé(s), ${counts.skipped} mail(s) ignoré(s)${counts.errors ? `, ${counts.errors} erreur(s)` : ""}.`;
+      const since = new Date(Date.now() - INBOX_DAYS * 86_400_000);
+      await collectMailbox(imap, { mailbox: "INBOX", campaignId: null, since }, counts);
+    } finally {
+      await imap.logout().catch(() => {});
     }
+    message = `${counts.imported} pièce(s) jointe(s) proposée(s) à l'import${counts.skipped ? `, ${counts.skipped} mail(s) trop lourd(s) ignoré(s)` : ""}${counts.errors ? `, ${counts.errors} erreur(s)` : ""}.`;
   } catch (error) {
     ok = false;
     message =
@@ -174,64 +175,86 @@ export async function syncGmail(actorId: string | null): Promise<GmailSyncSummar
   return summary;
 }
 
-async function importLabel(
+// Pièces jointes acceptées : celles des CV (PDF, Word, LibreOffice) et les photos (lues par OCR).
+function isSuggestedFile(name: string, type: string) {
+  return isCvFile(name, type) || /\.(png|jpe?g)$/i.test(name) || /^image\/(png|jpeg)$/i.test(type);
+}
+
+const INBOX_DAYS = 14;
+
+// Relève d'un dossier : chaque pièce jointe devient une suggestion « proposée » (jamais un import
+// direct). L'anti-doublon repose sur la référence du mail et de la pièce jointe.
+async function collectMailbox(
   imap: ImapFlow,
-  target: { id: string; label: string },
-  importedLabel: string,
-  actorId: string | null,
+  target: { mailbox: string; campaignId: string | null; since?: Date },
   counts: { imported: number; skipped: number; errors: number },
 ) {
   const db = await getDb();
-  const lock = await imap.getMailboxLock(target.label);
+  const lock = await imap.getMailboxLock(target.mailbox);
   try {
-    // 1er passage : uniquement les en-têtes, pour écarter les mails déjà importés.
-    const pending: number[] = [];
-    for await (const msg of imap.fetch("1:*", { uid: true, labels: true, size: true })) {
-      if (importedLabel && msg.labels?.has(importedLabel)) continue;
+    const uids = target.since
+      ? ((await imap.search({ since: target.since }, { uid: true })) || [])
+      : null;
+    const range = uids ? (uids.length ? uids.join(",") : null) : "1:*";
+    if (!range) return;
+    const candidatesUids: number[] = [];
+    for await (const msg of imap.fetch(range, { uid: true, size: true }, { uid: true })) {
       if ((msg.size ?? 0) > MAX_MESSAGE_BYTES) {
         counts.skipped++;
         continue;
       }
-      pending.push(msg.uid);
+      candidatesUids.push(msg.uid);
     }
-
-    for (const uid of pending) {
+    for (const uid of candidatesUids) {
       const msg = await imap.fetchOne(String(uid), { uid: true, source: true }, { uid: true });
       if (!msg || !msg.source) continue;
       const parsed = await simpleParser(msg.source);
-      const messageId = parsed.messageId ?? `uid-${uid}`;
-      const pdfs = parsed.attachments.filter((a) => isCvFile(a.filename ?? "", a.contentType));
-      if (pdfs.length === 0) {
-        counts.skipped++;
-        continue;
-      }
-      let handled = true;
-      for (const [index, attachment] of pdfs.entries()) {
-        const sourceRef = `${messageId}#${index}#${attachment.filename ?? "cv.pdf"}`;
+      const messageId = parsed.messageId ?? `${target.mailbox}-uid-${uid}`;
+      const files = parsed.attachments.filter((a) => isSuggestedFile(a.filename ?? "", a.contentType));
+      if (files.length === 0) continue;
+      for (const [index, attachment] of files.entries()) {
+        const fileName = attachment.filename ?? `piece-jointe-${uid}-${index + 1}`;
+        const sourceRef = `${messageId}#${index}#${fileName}`;
         const [already] = await db
-          .select({ id: candidates.id })
-          .from(candidates)
-          .where(and(eq(candidates.campaignId, target.id), eq(candidates.sourceRef, sourceRef)));
+          .select({ id: mailSuggestions.id })
+          .from(mailSuggestions)
+          .where(eq(mailSuggestions.sourceRef, sourceRef));
         if (already) continue;
-        try {
-          const result = await ingestCv({
-            campaignId: target.id,
-            fileName: attachment.filename ?? `cv-${uid}-${index + 1}.pdf`,
-            bytes: new Uint8Array(attachment.content),
-            source: "Gmail",
-            actorId,
-            sourceRef,
-          });
-          if (result.ok) counts.imported++;
-          else counts.errors++;
-        } catch (error) {
-          console.error("Import Gmail : pièce jointe non importée", error);
-          counts.errors++;
-          handled = false;
+        // Ancien import automatique : CV déjà entré dans une campagne, rien à proposer.
+        if (target.campaignId) {
+          const [ingested] = await db
+            .select({ id: candidates.id })
+            .from(candidates)
+            .where(and(eq(candidates.campaignId, target.campaignId), eq(candidates.sourceRef, sourceRef)));
+          if (ingested) continue;
         }
-      }
-      if (handled && importedLabel) {
-        await imap.messageFlagsAdd(String(uid), [importedLabel], { uid: true, useLabels: true });
+        const bytes = new Uint8Array(attachment.content);
+        // Type deviné sans OCR (rapide) : nom du fichier et texte s'il est lisible directement.
+        let docType: DocType = target.campaignId ? "cv" : guessDocType(fileName, "");
+        if (!target.campaignId) {
+          try {
+            const read = await readCv(bytes);
+            docType = guessDocType(fileName, read.text);
+          } catch {
+            // Photo ou format illisible sans OCR : type deviné d'après le nom.
+          }
+        }
+        try {
+          await db.insert(mailSuggestions).values({
+            sourceRef,
+            campaignId: target.campaignId,
+            fromAddress: parsed.from?.text ?? "",
+            subject: parsed.subject ?? "",
+            receivedAt: parsed.date ?? null,
+            fileName,
+            fileData: bytes,
+            docType,
+          });
+          counts.imported++;
+        } catch (error) {
+          console.error("Relève Gmail : pièce jointe non proposée", error);
+          counts.errors++;
+        }
       }
     }
   } finally {

@@ -333,12 +333,15 @@ function ImportPage() {
           ) : (
             <>
               <p className="mt-2 text-sm text-muted-foreground">
-                Les CV reçus avec le libellé d'une campagne sont importés et anonymisés
+                Les pièces jointes reçues (libellés des campagnes et boîte de réception) sont relevées
                 {gmail.frequency === "manuel"
-                  ? " quand vous cliquez sur « Importer depuis Gmail »."
+                  ? " quand vous cliquez sur « Relever la boîte »"
                   : gmail.frequency === "15"
-                    ? " toutes les 15 minutes."
-                    : " toutes les heures."}
+                    ? " toutes les 15 minutes"
+                    : " toutes les heures"}
+                , puis proposées dans le{" "}
+                <Link to="/sas" className="font-medium text-primary hover:underline">Sas IA</Link> : rien
+                n'est importé sans votre validation.
               </p>
               <p className="mt-3 flex items-center gap-2 text-sm">
                 <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-success" />
@@ -346,7 +349,7 @@ function ImportPage() {
               </p>
               {gmail.lastSync && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Dernier import :{" "}
+                  Dernière relève :{" "}
                   {format(new Date(gmail.lastSync.at), "d MMM à HH:mm", { locale: fr })} ·{" "}
                   {gmail.lastSync.message}
                 </p>
@@ -369,7 +372,7 @@ function ImportPage() {
                 }}
                 className="mt-4 rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-secondary disabled:opacity-60"
               >
-                {syncing ? "Import en cours…" : "Importer depuis Gmail"}
+                {syncing ? "Relève en cours…" : "Relever la boîte"}
               </button>
             </>
           )}

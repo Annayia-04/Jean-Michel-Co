@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { listCampaigns } from "@/functions/campaigns";
+import { getGmailStatus, syncGmailNow } from "@/functions/gmail";
+import { mailAccept, mailIgnore, mailList } from "@/functions/mail";
 import {
   sasAddToCampaign,
   sasAsk,
@@ -59,10 +61,10 @@ export const Route = createFileRoute("/sas")({
     ],
   }),
   loader: async () => {
-    const [stored, all] = await Promise.all([sasListStored(), listCampaigns()]);
+    const [stored, all, mail, gmail] = await Promise.all([sasListStored(), listCampaigns(), mailList(), getGmailStatus()]);
     // Campagnes en cours, pour traiter un CV selon le poste.
     const campaigns = all.filter((c) => c.status !== "Clôturée").map((c) => ({ id: c.id, title: c.title, location: c.location }));
-    return { stored, campaigns };
+    return { stored, campaigns, mail, gmailConfigured: gmail.configured };
   },
   component: SasPage,
 });
@@ -145,7 +147,8 @@ function SasPage() {
   const [storedName, setStoredName] = useState<string | null>(null);
   // Document enregistré dans « Documents » (à la validation ou ouvert depuis l'explorateur).
   const [storedId, setStoredId] = useState<string | null>(null);
-  const { stored, campaigns } = Route.useLoaderData();
+  const { stored, campaigns, mail, gmailConfigured } = Route.useLoaderData();
+  const [syncing, setSyncing] = useState(false);
   const [campaignId, setCampaignId] = useState("");
   const router = useRouter();
 
@@ -336,6 +339,57 @@ function SasPage() {
     }
   }
 
+  // Boîte mail : relève à la demande, puis validation de chaque pièce jointe proposée.
+  async function syncMail() {
+    setSyncing(true);
+    try {
+      const r = await syncGmailNow();
+      if (r.ok) toast.success(r.message);
+      else toast.error(r.message);
+      await router.invalidate();
+    } catch (e) {
+      toast.error(errorText(e, "Relève impossible."));
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function acceptMail(id: string) {
+    setBusy(true);
+    try {
+      const r = await mailAccept({ data: { id } });
+      toast.success(r.message);
+      if (r.kind === "sas" && r.pendingId) {
+        // Le document est déjà lu et étiqueté côté serveur : on passe à sa relecture.
+        const p = await sasPreview({ data: { id: r.pendingId, keep: [], manual: [] } });
+        setPreview(p);
+        setDocType(p.docType);
+        setKeep([]);
+        setManual([]);
+        setDismissed([]);
+        setStoredName(null);
+        setTaskStart(Date.now());
+        setReviewStart(Date.now());
+        setNow(Date.now());
+        setStep("relecture");
+      }
+      await router.invalidate();
+    } catch (e) {
+      toast.error(errorText(e, "Import impossible."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function ignoreMail(id: string) {
+    try {
+      await mailIgnore({ data: { id } });
+      await router.invalidate();
+    } catch (e) {
+      toast.error(errorText(e, "Action impossible."));
+    }
+  }
+
   // Document stocké : nouvelle demande à l'IA à partir de sa version étiquetée, sans nouveau dépôt.
   async function openStored(id: string) {
     setBusy(true);
@@ -481,6 +535,52 @@ function SasPage() {
               {SAS_FORMATS_LABEL} · {MAX_FILE_MB} Mo maximum · ou cliquez pour parcourir
             </span>
           </label>
+        </section>
+      )}
+
+      {step === "depot" && (
+        <section aria-labelledby="mail-title" className="mt-6 rounded-lg border border-border bg-card p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 id="mail-title" className="font-display text-2xl font-semibold">
+              Reçus par e-mail{mail.length ? ` (${mail.length})` : ""}
+            </h2>
+            {gmailConfigured && (
+              <Button size="sm" variant="outline" disabled={syncing} onClick={() => void syncMail()}>
+                {syncing ? "Relève en cours…" : "Relever la boîte maintenant"}
+              </Button>
+            )}
+          </div>
+          {!gmailConfigured ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Boîte Gmail non configurée : l'administratrice la relie dans Paramètres › Boîte Gmail.
+            </p>
+          ) : mail.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Aucune pièce jointe à importer. Les pièces jointes reçues sont proposées ici ; rien n'est importé sans votre accord.
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-border rounded-md border border-border">
+              {mail.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-all font-medium">{m.fileName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {m.campaignTitle ? `CV pour « ${m.campaignTitle} »` : DOC_TYPES[m.docType]}
+                      {m.fromAddress ? ` · de ${m.fromAddress}` : ""}
+                      {m.receivedAt ? ` · ${new Date(m.receivedAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : ""}
+                    </p>
+                    {m.subject && <p className="truncate text-xs text-muted-foreground">Objet : {m.subject}</p>}
+                  </div>
+                  <Button size="sm" disabled={busy} onClick={() => void acceptMail(m.id)}>
+                    {m.campaignId ? "Importer dans la campagne" : "Importer dans le Sas"}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => void ignoreMail(m.id)} aria-label={`Ignorer ${m.fileName}`}>
+                    Ignorer
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
 

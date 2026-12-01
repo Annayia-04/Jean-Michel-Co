@@ -147,6 +147,26 @@ export const contractTemplates = pgTable("contract_templates", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
+// Pièces jointes relevées dans la boîte Gmail et proposées à l'import : rien n'entre dans l'outil
+// sans validation. campaignId : libellé d'une campagne (CV) ; vide : boîte de réception (Sas).
+export const mailSuggestions = pgTable(
+  "mail_suggestions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceRef: text("source_ref").notNull(),
+    campaignId: text("campaign_id").references(() => campaigns.id, { onDelete: "set null", onUpdate: "cascade" }),
+    fromAddress: text("from_address").notNull().default(""),
+    subject: text("subject").notNull().default(""),
+    receivedAt: timestamp("received_at", { withTimezone: true }),
+    fileName: text("file_name").notNull(),
+    fileData: bytea("file_data").notNull(),
+    docType: text("doc_type").notNull().default("autre"),
+    status: text("status", { enum: ["proposee", "importee", "ignoree"] }).notNull().default("proposee"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("mail_suggestions_source_idx").on(t.sourceRef)],
+);
+
 // Historique : parcours de chaque candidat et journal des actions (qui a fait quoi, quand).
 // Les événements d'un candidat sont supprimés avec son CV (24 mois) ; les autres ne contiennent
 // que des codes (CAND-012) et des libellés, jamais de nom de candidat.
