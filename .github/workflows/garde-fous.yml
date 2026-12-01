@@ -3,11 +3,25 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
   donnees-reelles:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Le dépôt est en SHA-256 : actions/checkout@v4 ne sait pas le récupérer,
+      # on passe donc par git directement (clone détecte le format tout seul).
+      - name: Récupérer le dépôt
+        env:
+          REPO: ${{ github.repository }}
+          REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
+          TOKEN: ${{ github.token }}
+        run: |
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" clone --depth=1 --no-checkout "https://github.com/${REPO}.git" .
+          git -c http.extraheader="$auth" fetch --depth=1 origin "$REF"
+          git checkout --detach FETCH_HEAD
+          git log -1 --format='Commit vérifié : %H'
       - name: Aucun fichier de données réelles ni secret
         run: sh scripts/check-no-real-data.sh --all
       - name: AGENTS.md et CLAUDE.md présents
