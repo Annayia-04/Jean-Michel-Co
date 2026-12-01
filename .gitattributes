@@ -1,0 +1,4 @@
+# Scripts exécutés par sh/python : toujours en LF, même sur un poste Windows (autocrlf).
+*.sh text eol=lf
+.githooks/* text eol=lf
+*.py text eol=lf
