@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "db:generate": "drizzle-kit generate",
     "corpus": "node scripts/corpus/generer.mjs",
-    "test:anonymisation": "tsx scripts/tester-anonymisation.ts"
+    "test:anonymisation": "tsx scripts/tester-anonymisation.ts",
+    "test:pseudonymisation": "tsx scripts/tester-pseudonymisation.ts"
   },
   "overrides": {
     "rolldown": "1.2.1"

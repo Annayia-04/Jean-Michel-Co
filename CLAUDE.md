@@ -3,7 +3,7 @@
 ## Contexte
 - Hackathon (brief Oreegami : `A-LIRE_Brief-equipe-hackathon_Signarama.md`). Cliente : **Charlène, Signarama Montpellier** (signalétique d'entreprise, Vendargues). Elle veut utiliser une IA sur ses CV, contrats de travail, contrats clients et devis sans divulguer de noms de personnes ou d'entreprises.
 - Base de code : **Tamis**, l'ATS de l'utilisateur (réutilisation autorisée), copié sans historique. Le dossier local s'appelle `sudvo` pour des raisons historiques : rien à voir avec l'agence SudVO.
-- Plan : étape 0 corpus fictif (fait), 1 démo CV avec Tamis (fait), 2 moteur générique (étiquettes numérotées `[PERSONNE_1]`, table de correspondance locale, restauration, règles entreprise SIRET/RCS/IBAN), 3 lecture (métadonnées, OCR), 4 interface de relecture et d'envoi (mode copier-coller), 5 modèle de contrat .docx, 6 vrais documents.
+- Plan : étape 0 corpus fictif (fait), 1 démo CV avec Tamis (fait), 2 moteur générique (fait : `src/lib/pseudonymize.ts`, étiquettes numérotées `[PERSONNE_1]`, nom seul `[PERSONNE_1_NOM]`, table partagée entre documents, `restore`, `findLeaks` ; table chiffrée hors du projet par `src/server/correspondance.ts` ; pas encore branché à l'interface, le flux CV utilise toujours `anonymize.ts`), 3 lecture (métadonnées, OCR), 4 interface de relecture et d'envoi (mode copier-coller), 5 modèle de contrat .docx, 6 vrais documents.
 - Échanger en **français**, simplement : l'utilisateur n'est pas développeur. Pas de tirets longs.
 
 ## Règles du brief (impératives)
@@ -13,7 +13,7 @@
 
 ## Commandes (Windows)
 - `npm.cmd run dev` : PowerShell bloque `npm.ps1` chez l'utilisateur ; port 8080. Nécessite un `.env.local` (créé par l'utilisateur) avec `BETTER_AUTH_SECRET` et `BETTER_AUTH_URL=http://localhost:8080` ; la clé OpenAI peut être saisie dans Paramètres › Intelligence artificielle.
-- `npm.cmd run corpus` (régénère le corpus fictif), `npm.cmd run test:anonymisation` (mesure l'anonymisation sur le corpus, sans base ni IA ; options `--type=cv`, `--details`).
+- `npm.cmd run corpus` (régénère le corpus fictif), `npm.cmd run test:anonymisation` (mesure l'anonymisation de Tamis sur le corpus, sans base ni IA ; options `--type=cv`, `--details`), `npm.cmd run test:pseudonymisation` (moteur générique sur tout le corpus avec une table partagée en mémoire : masquage, termes à garder, cohérence des étiquettes, restauration ; mêmes options). Rediriger `--details` vers le scratchpad, jamais dans le projet.
 - `npm run build` (cible Cloudflare par défaut, via `@lovable.dev/vite-tanstack-config`), `npx tsc --noEmit`, `npx eslint src --rule 'prettier/prettier: off'` (ne formater que les fichiers modifiés), `npm run db:generate` (drizzle-kit).
 - Après chaque fonctionnalité : `tsc`, lint, `build`, vérifier que `.output/public` ne contient aucun code serveur ni secret, tester dans le navigateur intégré, puis commit + push sur `dev`.
 
