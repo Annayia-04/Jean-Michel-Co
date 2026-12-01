@@ -1,0 +1,47 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+.output
+.vinxi
+.tanstack/**
+.nitro
+*.local
+
+# Fichiers de test servis temporairement (navigateur intégré)
+public/__test-*/
+
+# Base PostgreSQL embarquée de développement (PGlite)
+.data/
+
+# Secrets, table de correspondance et vrais documents : jamais dans le dépôt
+.env*
+!.env.example
+*.table.json
+
+# Réglages locaux de Claude Code et anciens CV de démo de Tamis (inutilisés)
+.claude/settings.local.json
+demo/
+
+# Wrangler / Cloudflare
+.wrangler/
+.dev.vars
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

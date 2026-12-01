@@ -1,0 +1,91 @@
+import { sql } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import * as schema from "./schema";
+import { seedDemo } from "./seed";
+
+export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+// Migrations générées par drizzle-kit, embarquées dans le bundle serveur.
+const migrationFiles = import.meta.glob<string>("/drizzle/*.sql", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+async function connect(): Promise<Db> {
+  const url = process.env["DATABASE_URL"];
+  if (url) {
+    // Production : PostgreSQL désigné par DATABASE_URL.
+    const { Pool } = await import("pg");
+    const { drizzle } = await import("drizzle-orm/node-postgres");
+    return drizzle(new Pool({ connectionString: url }), { schema }) as unknown as Db;
+  }
+  // Développement : PostgreSQL embarqué, stocké dans .data/pglite.
+  const { mkdirSync } = await import("node:fs");
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { drizzle } = await import("drizzle-orm/pglite");
+  mkdirSync(".data", { recursive: true });
+  return drizzle(new PGlite(".data/pglite"), { schema }) as unknown as Db;
+}
+
+async function migrate(db: Db) {
+  await db.execute(
+    sql`create table if not exists app_migrations (name text primary key, applied_at timestamptz not null default now())`,
+  );
+  // node-postgres et PGlite renvoient tous deux les lignes dans `rows`.
+  const applied = (await db.execute(sql`select name from app_migrations`)) as unknown as {
+    rows: { name: string }[];
+  };
+  const done = new Set(applied.rows.map((r) => r.name));
+
+  const files = Object.entries(migrationFiles)
+    .map(([path, content]) => ({ name: path.split("/").pop()!, content }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  for (const file of files) {
+    if (done.has(file.name)) continue;
+    await db.transaction(async (tx) => {
+      for (const statement of file.content.split("--> statement-breakpoint")) {
+        if (statement.trim()) await tx.execute(sql.raw(statement));
+      }
+      await tx.execute(sql`insert into app_migrations (name) values (${file.name})`);
+    });
+  }
+
+  // Campagnes d'exemple en développement uniquement : la base de production démarre vide.
+  if (!done.has("seed:demo") && !process.env["DATABASE_URL"]) {
+    await db.transaction(async (tx) => {
+      await seedDemo(tx as unknown as Db);
+      await tx.execute(sql`insert into app_migrations (name) values ('seed:demo')`);
+    });
+  }
+}
+
+const globalForDb = globalThis as unknown as {
+  __bbReveDb?: Promise<Db> | undefined;
+  __bbReveMigrating?: Promise<void> | undefined;
+  __bbReveMigrated?: number | undefined;
+};
+
+// Une seule connexion par processus (évite d'ouvrir deux fois PGlite lors du rechargement à chaud).
+// Les migrations sont (re)vérifiées dès que le nombre de fichiers change, y compris à chaud en développement.
+export async function getDb(): Promise<Db> {
+  globalForDb.__bbReveDb ??= connect().catch((error) => {
+    globalForDb.__bbReveDb = undefined;
+    throw error;
+  });
+  const db = await globalForDb.__bbReveDb;
+
+  const count = Object.keys(migrationFiles).length;
+  if (globalForDb.__bbReveMigrated !== count) {
+    globalForDb.__bbReveMigrating ??= migrate(db)
+      .then(() => {
+        globalForDb.__bbReveMigrated = count;
+      })
+      .finally(() => {
+        globalForDb.__bbReveMigrating = undefined;
+      });
+    await globalForDb.__bbReveMigrating;
+  }
+  return db;
+}

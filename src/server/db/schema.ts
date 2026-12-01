@@ -1,0 +1,206 @@
+import {
+  boolean,
+  customType,
+  date,
+  index,
+  integer,
+  uniqueIndex,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { CandidateAnalysis, MaskedItem, CandidateIdentity } from "../../lib/candidate-types";
+import type { ScoreAxis } from "../../lib/scoring";
+// Imports relatifs (et non "@/") pour que drizzle-kit puisse lire ce fichier.
+import {
+  campaignStatuses as CAMPAIGN_STATUSES,
+  criterionKinds as CRITERION_KINDS,
+} from "../../lib/campaign-schema";
+import {
+  candidateStages as CANDIDATE_STAGES,
+  eventTypes as EVENT_TYPES,
+  type EventDetails,
+} from "../../lib/pipeline";
+import { userRoles as USER_ROLES } from "../../lib/user-schema";
+
+export const campaigns = pgTable("campaigns", {
+  id: text("id").primaryKey(), // slug lisible, utilisé dans l'URL
+  title: text("title").notNull(),
+  team: text("team").notNull().default(""),
+  location: text("location").notNull().default(""),
+  status: text("status", { enum: CAMPAIGN_STATUSES }).notNull().default("Ouverte"),
+  gmailLabel: text("gmail_label").notNull().default(""),
+  shortlistSize: integer("shortlist_size").notNull().default(7),
+  openedAt: date("opened_at", { mode: "string" }).notNull().defaultNow(),
+  // Axes de score (libellé, ce que l'IA évalue, pondération) : voir src/lib/scoring.ts.
+  scoreAxes: jsonb("score_axes").$type<ScoreAxis[]>().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  // Corbeille : date de mise à la corbeille (supprimée définitivement au bout de 30 jours).
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+});
+
+export const criteria = pgTable("criteria", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: text("campaign_id")
+    .notNull()
+    .references(() => campaigns.id, { onDelete: "cascade", onUpdate: "cascade" }),
+  kind: text("kind", { enum: CRITERION_KINDS }).notNull().default("libre"),
+  label: text("label").notNull(),
+  value: text("value").notNull().default(""),
+  enabled: boolean("enabled").notNull().default(true),
+  eliminatory: boolean("eliminatory").notNull().default(false),
+  position: integer("position").notNull().default(0),
+});
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => "bytea",
+});
+
+export const CANDIDATE_STATUSES = [
+  "a_relire",
+  "en_analyse",
+  "analyse",
+  "erreur",
+  "illisible",
+] as const;
+
+export const candidates = pgTable(
+  "candidates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    seq: integer("seq").notNull(), // numéro unique dans l'outil → code CAND-001
+    source: text("source", { enum: ["Dépôt PDF", "Gmail"] }).notNull(),
+    fileName: text("file_name").notNull(),
+    fileData: bytea("file_data").notNull(),
+    // Version d'origine (avec données personnelles) : jamais envoyée à l'IA.
+    originalText: text("original_text").notNull().default(""),
+    identity: jsonb("identity").$type<CandidateIdentity>().notNull().default({}),
+    // Version anonymisée : seule version transmise à l'IA.
+    maskedText: text("masked_text").notNull().default(""),
+    maskedItems: jsonb("masked_items").$type<MaskedItem[]>().notNull().default([]),
+    status: text("status", { enum: CANDIDATE_STATUSES }).notNull().default("a_relire"),
+    error: text("error"),
+    analysis: jsonb("analysis").$type<CandidateAnalysis>(),
+    score: integer("score"),
+    eliminated: boolean("eliminated").notNull().default(false),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    analyzedAt: timestamp("analyzed_at", { withTimezone: true }),
+    // Étape du recrutement, fixée à « à traiter » après la première analyse.
+    stage: text("stage", { enum: CANDIDATE_STAGES }),
+    // Origine unique (mail Gmail + pièce jointe) : empêche d'importer deux fois le même CV.
+    sourceRef: text("source_ref"),
+    // Corbeille : un CV de campagne mise à la corbeille porte la même date que sa campagne.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("candidates_source_ref_idx").on(t.campaignId, t.sourceRef)],
+);
+
+// Historique : parcours de chaque candidat et journal des actions (qui a fait quoi, quand).
+// Les événements d'un candidat sont supprimés avec son CV (24 mois) ; les autres ne contiennent
+// que des codes (CAND-012) et des libellés, jamais de nom de candidat.
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    type: text("type", { enum: EVENT_TYPES }).notNull(),
+    campaignId: text("campaign_id").references(() => campaigns.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    candidateId: uuid("candidate_id").references(() => candidates.id, { onDelete: "cascade" }),
+    details: jsonb("details").$type<EventDetails>().notNull().default({}),
+  },
+  (t) => [
+    index("events_candidate_idx").on(t.candidateId),
+    index("events_created_idx").on(t.createdAt),
+  ],
+);
+
+export type Campaign = typeof campaigns.$inferSelect;
+export type Criterion = typeof criteria.$inferSelect;
+export type Candidate = typeof candidates.$inferSelect;
+export type CandidateStatus = (typeof CANDIDATE_STATUSES)[number];
+
+// Tables de connexion, au format attendu par Better Auth (adaptateur Drizzle).
+const timestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+};
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  role: text("role", { enum: USER_ROLES }).notNull().default("recruteur"),
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+  // Adresse confirmée qui reçoit un code de connexion quand le téléphone n'est pas disponible.
+  backupEmail: text("backup_email"),
+  ...timestamps,
+});
+
+// Double authentification (plugin Better Auth « twoFactor »).
+export const twoFactor = pgTable("two_factor", {
+  id: text("id").primaryKey(),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  verified: boolean("verified").notNull().default(true),
+  failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+});
+
+// Paramètres de l'organisation, une ligne par section. Les secrets y sont chiffrés.
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<Record<string, unknown>>().notNull().default({}),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+});
+
+export const session = pgTable("session", {
+  id: text("id").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  token: text("token").notNull().unique(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  ...timestamps,
+});
+
+export const account = pgTable("account", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id").notNull(),
+  providerId: text("provider_id").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+  scope: text("scope"),
+  password: text("password"),
+  ...timestamps,
+});
+
+export const verification = pgTable("verification", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  ...timestamps,
+});

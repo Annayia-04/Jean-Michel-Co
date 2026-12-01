@@ -1,0 +1,851 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
+import { format } from "date-fns";
+import { fr } from "date-fns/locale";
+import { useState, type ReactNode } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+import { AppShell } from "@/components/AppShell";
+import { CriterionDialog } from "@/components/CampaignDialogs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { resetDemo } from "@/functions/demo";
+import { syncGmailNow, testGmail } from "@/functions/gmail";
+import {
+  getSettingsPage,
+  saveCriteres,
+  saveGmail,
+  saveNotation,
+  saveIa,
+  saveOrganisation,
+  saveSecurite,
+  testOpenAi,
+} from "@/functions/settings";
+import { AxesEditor } from "@/components/AxesEditor";
+import { criterionKindLabels } from "@/lib/campaign-schema";
+import {
+  gmailFrequencies,
+  gmailFrequencyLabels,
+  organisationSchema,
+  securiteSchema,
+  type DefaultCriterion,
+  type GmailFrequency,
+  type PublicSettings,
+  type SecretInfo,
+  type SetupItem,
+  type TestResult,
+} from "@/lib/settings-schema";
+
+export const Route = createFileRoute("/parametres")({
+  beforeLoad: ({ context }) => {
+    if (context.user?.role !== "admin") throw redirect({ to: "/" });
+  },
+  loader: () => getSettingsPage(),
+  component: SettingsPage,
+});
+
+function errorMessage(error: unknown) {
+  return error instanceof Error && error.message ? error.message : "L'enregistrement a échoué.";
+}
+
+const sectionAnchors: Record<SetupItem["section"], string> = {
+  organisation: "#organisation",
+  ia: "#ia",
+  criteres: "#criteres",
+  gmail: "#gmail",
+  securite: "#securite",
+  utilisateurs: "/utilisateurs",
+  campagnes: "/",
+};
+
+function SettingsPage() {
+  const { settings, setup, demoAvailable } = Route.useLoaderData();
+  const done = setup.filter((s) => s.done).length;
+
+  return (
+    <AppShell>
+      <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">Paramètres</h1>
+      <p className="mt-3 max-w-2xl text-muted-foreground">
+        Les réglages de {settings.organisation.name}. Renseignez chaque information dès que vous
+        l'avez : l'outil s'en sert immédiatement, sans autre intervention.
+      </p>
+
+      <section
+        aria-labelledby="setup-title"
+        className="mt-8 rounded-lg border border-border bg-card p-5"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 id="setup-title" className="font-display text-xl font-semibold">
+            Mise en service
+          </h2>
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {done} / {setup.length} étapes terminées
+          </span>
+        </div>
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+          {setup.map((item) => {
+            const target = sectionAnchors[item.section];
+            return (
+              <li key={item.id} className="flex gap-3 text-sm">
+                <span
+                  aria-hidden
+                  className={`mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full text-xs font-semibold ${item.done ? "bg-success text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+                >
+                  {item.done ? "✓" : "·"}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    <span className="sr-only">{item.done ? "Terminé : " : "À faire : "}</span>
+                    {target.startsWith("#") ? (
+                      <a href={target} className="hover:underline">
+                        {item.label}
+                      </a>
+                    ) : (
+                      <Link to={target === "/" ? "/" : "/utilisateurs"} className="hover:underline">
+                        {item.label}
+                      </Link>
+                    )}
+                  </p>
+                  <p className="text-muted-foreground">{item.detail}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <div className="mt-10 space-y-8">
+        <OrganisationSection settings={settings} />
+        <IaSection settings={settings} />
+        <CriteresSection settings={settings} />
+        <NotationSection settings={settings} />
+        <GmailSection settings={settings} />
+        <SecuriteSection settings={settings} />
+        {demoAvailable && <DemoSection />}
+      </div>
+    </AppShell>
+  );
+}
+
+function SectionCard({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      aria-labelledby={`${id}-title`}
+      className="scroll-mt-6 rounded-lg border border-border bg-card p-6"
+    >
+      <h2 id={`${id}-title`} className="font-display text-2xl font-semibold">
+        {title}
+      </h2>
+      <div className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</div>
+      <div className="mt-5">{children}</div>
+    </section>
+  );
+}
+
+function useRefresh() {
+  const router = useRouter();
+  return async (message: string) => {
+    await router.invalidate();
+    toast.success(message);
+  };
+}
+
+function TestBadge({ result }: { result: TestResult | null }) {
+  if (!result) return null;
+  return (
+    <p className={`text-sm ${result.ok ? "text-success" : "text-destructive"}`} role="status">
+      {result.ok ? "✓" : "✗"} {result.message}{" "}
+      <span className="text-muted-foreground">
+        ({format(new Date(result.at), "d MMM yyyy à HH:mm", { locale: fr })})
+      </span>
+    </p>
+  );
+}
+
+// Champ secret : jamais réaffiché ; on peut seulement le remplacer ou l'effacer.
+function SecretField({
+  id,
+  label,
+  info,
+  value,
+  onChange,
+  replacing,
+  onReplace,
+  onClear,
+  help,
+}: {
+  id: string;
+  label: string;
+  info: SecretInfo;
+  value: string;
+  onChange: (v: string) => void;
+  replacing: boolean;
+  onReplace: () => void;
+  onClear: () => void;
+  help?: ReactNode;
+}) {
+  return (
+    <div className="space-y-2">
+      <label htmlFor={id} className="block text-sm font-medium">
+        {label}
+      </label>
+      {info.set && !replacing ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="rounded-md bg-secondary px-3 py-1.5">
+            Enregistré{info.hint ? ` (se termine par ${info.hint})` : ""}
+            {info.source === "environnement" ? " · fichier de configuration" : ""}
+          </span>
+          <button
+            type="button"
+            onClick={onReplace}
+            className="font-medium text-primary hover:underline"
+          >
+            Remplacer
+          </button>
+          {info.source === "parametres" && (
+            <button
+              type="button"
+              onClick={onClear}
+              className="font-medium text-muted-foreground hover:text-destructive hover:underline"
+            >
+              Effacer
+            </button>
+          )}
+        </div>
+      ) : (
+        <Input
+          id={id}
+          type="password"
+          autoComplete="off"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="max-w-md font-mono"
+        />
+      )}
+      {help && <p className="text-xs text-muted-foreground">{help}</p>}
+    </div>
+  );
+}
+
+function OrganisationSection({ settings }: { settings: PublicSettings }) {
+  const refresh = useRefresh();
+  const form = useForm<z.infer<typeof organisationSchema>>({
+    resolver: zodResolver(organisationSchema),
+    defaultValues: settings.organisation,
+  });
+  return (
+    <SectionCard
+      id="organisation"
+      title="Organisation"
+      description="Le nom affiché dans l'outil et le contexte transmis à l'IA pour adapter ses analyses et ses questions d'entretien."
+    >
+      <Form {...form}>
+        <form
+          className="space-y-4"
+          onSubmit={form.handleSubmit(async (values) => {
+            try {
+              await saveOrganisation({ data: values });
+              await refresh("Organisation enregistrée.");
+            } catch (error) {
+              toast.error(errorMessage(error));
+            }
+          })}
+        >
+          <FormField
+            control={form.control}
+            name="name"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Nom de l'organisation</FormLabel>
+                <FormControl>
+                  <Input className="max-w-md" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="aiContext"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Contexte métier pour l'IA</FormLabel>
+                <FormControl>
+                  <textarea
+                    rows={3}
+                    {...field}
+                    className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  />
+                </FormControl>
+                <p className="text-xs text-muted-foreground">
+                  Type de structures, postes recrutés, exigences particulières. Ne mettez aucune
+                  donnée personnelle.
+                </p>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <Button type="submit" disabled={form.formState.isSubmitting}>
+            Enregistrer
+          </Button>
+        </form>
+      </Form>
+    </SectionCard>
+  );
+}
+
+function IaSection({ settings }: { settings: PublicSettings }) {
+  const refresh = useRefresh();
+  const [model, setModel] = useState(settings.ia.model);
+  const [apiKey, setApiKey] = useState("");
+  const [replacing, setReplacing] = useState(!settings.ia.apiKey.set);
+  const [busy, setBusy] = useState<"save" | "test" | null>(null);
+
+  async function save(extra: { clearApiKey?: boolean } = {}) {
+    setBusy("save");
+    try {
+      await saveIa({
+        data: { model, ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}), ...extra },
+      });
+      setApiKey("");
+      setReplacing(false);
+      await refresh("Réglages de l'IA enregistrés.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <SectionCard
+      id="ia"
+      title="Intelligence artificielle"
+      description={
+        <>
+          La clé du compte OpenAI de l'organisation. Elle est chiffrée et n'est jamais réaffichée.
+          Seuls les CV anonymisés sont envoyés, et OpenAI ne conserve pas les réponses. Les
+          consignes dictées dans une campagne sont aussi transcrites par OpenAI (modèle «
+          gpt-transcribe », à autoriser dans le projet OpenAI) ; Tamis ne conserve pas les
+          enregistrements.
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <SecretField
+          id="openai-key"
+          label="Clé API OpenAI"
+          info={settings.ia.apiKey}
+          value={apiKey}
+          onChange={setApiKey}
+          replacing={replacing}
+          onReplace={() => setReplacing(true)}
+          onClear={() => void save({ clearApiKey: true })}
+          help="Elle commence par « sk- ». Elle se crée sur platform.openai.com, rubrique API keys."
+        />
+        <div className="space-y-2">
+          <label htmlFor="openai-model" className="block text-sm font-medium">
+            Modèle
+          </label>
+          <Input
+            id="openai-model"
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            className="max-w-xs font-mono"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" disabled={busy !== null} onClick={() => void save()}>
+            {busy === "save" ? "Enregistrement…" : "Enregistrer"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy !== null || !settings.ia.apiKey.set}
+            onClick={async () => {
+              setBusy("test");
+              try {
+                const result = await testOpenAi();
+                await refresh(result.ok ? "Clé testée avec succès." : "Le test a échoué.");
+              } catch (error) {
+                toast.error(errorMessage(error));
+              } finally {
+                setBusy(null);
+              }
+            }}
+          >
+            {busy === "test" ? "Test en cours…" : "Tester"}
+          </Button>
+        </div>
+        <TestBadge result={settings.ia.lastTest} />
+      </div>
+    </SectionCard>
+  );
+}
+
+// Axes de score recopiés dans chaque nouvelle campagne (modifiables ensuite campagne par campagne).
+function NotationSection({ settings }: { settings: PublicSettings }) {
+  const refresh = useRefresh();
+  return (
+    <SectionCard
+      id="notation"
+      title="Axes de notation par défaut"
+      description={
+        <>
+          Les axes notés par l'IA et leur pondération pour les nouvelles campagnes. Chaque campagne
+          peut ensuite les adapter ; les campagnes existantes ne changent pas.
+        </>
+      }
+    >
+      <div className="max-w-md">
+        <AxesEditor
+          key={JSON.stringify(settings.notation.axes)}
+          initial={settings.notation.axes}
+          description="Ajoutez, retirez ou réglez les axes (total de 100 %)."
+          onSave={async (axes) => {
+            await saveNotation({ data: { axes } });
+            await refresh("Axes de notation enregistrés.");
+          }}
+        />
+      </div>
+    </SectionCard>
+  );
+}
+
+function CriteresSection({ settings }: { settings: PublicSettings }) {
+  const refresh = useRefresh();
+  const [items, setItems] = useState<DefaultCriterion[]>(settings.criteres.items);
+  const [equivalences, setEquivalences] = useState(settings.criteres.equivalences);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <SectionCard
+      id="criteres"
+      title="Critères par défaut des nouvelles campagnes"
+      description="Ils sont copiés dans chaque nouvelle campagne, où ils restent modifiables. Les campagnes existantes ne changent pas."
+    >
+      <ul className="divide-y divide-border rounded-md border border-border">
+        {items.map((c, i) => (
+          <li key={`${c.label}-${i}`} className="flex flex-wrap items-center gap-3 p-3 text-sm">
+            <input
+              type="checkbox"
+              aria-label={`Activer « ${c.label} »`}
+              checked={c.enabled}
+              onChange={() =>
+                setItems(items.map((x, j) => (j === i ? { ...x, enabled: !x.enabled } : x)))
+              }
+              className="h-4 w-4 accent-[var(--primary)]"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{c.label}</p>
+              <p className="text-muted-foreground">
+                {criterionKindLabels[c.kind]} · {c.value || "—"}
+                {c.eliminatory && " · éliminatoire"}
+              </p>
+            </div>
+            <CriterionDialog
+              title="Modifier le critère"
+              defaultValues={{
+                kind: c.kind,
+                label: c.label,
+                value: c.value,
+                eliminatory: c.eliminatory,
+              }}
+              onSubmit={async (values) => {
+                setItems(items.map((x, j) => (j === i ? { ...x, ...values } : x)));
+              }}
+              trigger={
+                <button type="button" className="font-medium text-primary hover:underline">
+                  Modifier<span className="sr-only"> {c.label}</span>
+                </button>
+              }
+            />
+            <button
+              type="button"
+              onClick={() => setItems(items.filter((_, j) => j !== i))}
+              className="font-medium text-muted-foreground hover:text-destructive hover:underline"
+            >
+              Retirer<span className="sr-only"> {c.label}</span>
+            </button>
+          </li>
+        ))}
+        {items.length === 0 && (
+          <li className="p-3 text-sm text-muted-foreground">Aucun critère par défaut.</li>
+        )}
+      </ul>
+      <CriterionDialog
+        title="Ajouter un critère par défaut"
+        onSubmit={async (values) => {
+          setItems([...items, { ...values, enabled: true }]);
+        }}
+        trigger={
+          <button type="button" className="mt-3 text-sm font-medium text-primary hover:underline">
+            + Ajouter un critère
+          </button>
+        }
+      />
+      <div className="mt-6 space-y-2">
+        <label htmlFor="equivalences" className="block text-sm font-medium">
+          Diplômes acceptés à la place du diplôme demandé
+        </label>
+        <textarea
+          id="equivalences"
+          rows={2}
+          value={equivalences}
+          onChange={(e) => setEquivalences(e.target.value)}
+          placeholder="Ex. : DE d'auxiliaire de puériculture, DE d'éducateur de jeunes enfants"
+          className="w-full max-w-2xl rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        />
+        <p className="text-xs text-muted-foreground">
+          Transmis à l'IA avec chaque critère de diplôme, dans toutes les campagnes : un candidat
+          titulaire de l'un d'eux ne sera pas éliminé sur ce critère.
+        </p>
+      </div>
+      <Button
+        type="button"
+        className="mt-4"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await saveCriteres({ data: { items, equivalences } });
+            await refresh("Critères par défaut enregistrés.");
+          } catch (error) {
+            toast.error(errorMessage(error));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? "Enregistrement…" : "Enregistrer"}
+      </Button>
+      {!settings.criteres.reviewed && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Valeurs proposées par défaut : relisez-les puis enregistrez pour valider cette étape.
+        </p>
+      )}
+    </SectionCard>
+  );
+}
+
+function GmailSection({ settings }: { settings: PublicSettings }) {
+  const refresh = useRefresh();
+  const g = settings.gmail;
+  const [address, setAddress] = useState(g.address);
+  const [password, setPassword] = useState("");
+  const [replacing, setReplacing] = useState(!g.appPassword.set);
+  const [frequency, setFrequency] = useState<GmailFrequency>(g.frequency);
+  const [importedLabel, setImportedLabel] = useState(g.importedLabel);
+  const [busy, setBusy] = useState<"save" | "test" | "sync" | null>(null);
+
+  async function save(extra: { clearAppPassword?: boolean } = {}) {
+    setBusy("save");
+    try {
+      await saveGmail({
+        data: {
+          address,
+          frequency,
+          importedLabel,
+          ...(password.trim() ? { appPassword: password } : {}),
+          ...extra,
+        },
+      });
+      setPassword("");
+      setReplacing(false);
+      await refresh("Boîte Gmail enregistrée.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <SectionCard
+      id="gmail"
+      title="Boîte Gmail"
+      description={
+        <>
+          Les CV reçus par e-mail sont importés depuis le libellé indiqué dans chaque campagne. La
+          connexion utilise un <strong>mot de passe d'application</strong> Google (pas le mot de
+          passe habituel) : il faut activer la validation en 2 étapes sur le compte, puis en créer
+          un sur myaccount.google.com/apppasswords.
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <label htmlFor="gmail-address" className="block text-sm font-medium">
+            Adresse de la boîte
+          </label>
+          <Input
+            id="gmail-address"
+            type="email"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="recrutement@exemple.fr"
+            className="max-w-md"
+          />
+        </div>
+        <SecretField
+          id="gmail-password"
+          label="Mot de passe d'application"
+          info={g.appPassword}
+          value={password}
+          onChange={setPassword}
+          replacing={replacing}
+          onReplace={() => setReplacing(true)}
+          onClear={() => void save({ clearAppPassword: true })}
+          help="16 lettres fournies par Google, avec ou sans espaces."
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label htmlFor="gmail-frequency" className="block text-sm font-medium">
+              Import automatique
+            </label>
+            <select
+              id="gmail-frequency"
+              value={frequency}
+              onChange={(e) => setFrequency(e.target.value as GmailFrequency)}
+              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-sm"
+            >
+              {gmailFrequencies.map((f) => (
+                <option key={f} value={f}>
+                  {gmailFrequencyLabels[f]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="gmail-imported-label" className="block text-sm font-medium">
+              Libellé ajouté après import
+            </label>
+            <Input
+              id="gmail-imported-label"
+              value={importedLabel}
+              onChange={(e) => setImportedLabel(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" disabled={busy !== null} onClick={() => void save()}>
+            {busy === "save" ? "Enregistrement…" : "Enregistrer"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy !== null || !g.address || !g.appPassword.set}
+            onClick={async () => {
+              setBusy("test");
+              try {
+                const result = await testGmail();
+                await refresh(result.ok ? "Connexion réussie." : "La connexion a échoué.");
+              } catch (error) {
+                toast.error(errorMessage(error));
+              } finally {
+                setBusy(null);
+              }
+            }}
+          >
+            {busy === "test" ? "Connexion…" : "Tester la connexion"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy !== null || !g.lastTest?.ok}
+            onClick={async () => {
+              setBusy("sync");
+              try {
+                const summary = await syncGmailNow();
+                await refresh(summary.message);
+              } catch (error) {
+                toast.error(errorMessage(error));
+              } finally {
+                setBusy(null);
+              }
+            }}
+          >
+            {busy === "sync" ? "Import en cours…" : "Importer depuis Gmail"}
+          </Button>
+        </div>
+        <TestBadge result={g.lastTest} />
+        {g.labels.length > 0 && (
+          <div className="text-sm">
+            <p className="font-medium">Libellés trouvés dans la boîte</p>
+            <p className="mt-1 flex flex-wrap gap-2">
+              {g.labels.map((l) => (
+                <span key={l} className="rounded-full bg-secondary px-2 py-0.5 font-mono text-xs">
+                  {l}
+                </span>
+              ))}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Choisissez-en un dans chaque campagne (« Modifier la campagne »).
+            </p>
+          </div>
+        )}
+        {g.lastSync && (
+          <p className="text-sm text-muted-foreground">
+            Dernier import : {format(new Date(g.lastSync.at), "d MMM yyyy à HH:mm", { locale: fr })}{" "}
+            · {g.lastSync.message}
+          </p>
+        )}
+      </div>
+    </SectionCard>
+  );
+}
+
+function SecuriteSection({ settings }: { settings: PublicSettings }) {
+  const refresh = useRefresh();
+  const form = useForm<z.infer<typeof securiteSchema>>({
+    resolver: zodResolver(securiteSchema),
+    defaultValues: settings.securite,
+  });
+  return (
+    <SectionCard
+      id="securite"
+      title="Conservation et sécurité"
+      description="Durée de conservation des CV et de l'historique (RGPD : 24 mois au plus pour un candidat non retenu), et protection des comptes."
+    >
+      <Form {...form}>
+        <form
+          className="space-y-4"
+          onSubmit={form.handleSubmit(async (values) => {
+            try {
+              await saveSecurite({ data: values });
+              await refresh("Réglages enregistrés.");
+            } catch (error) {
+              toast.error(errorMessage(error));
+            }
+          })}
+        >
+          <FormField
+            control={form.control}
+            name="retentionMonths"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Durée de conservation (mois)</FormLabel>
+                <FormControl>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={60}
+                    className="w-28"
+                    value={field.value}
+                    onChange={(e) => field.onChange(Number(e.target.value))}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="require2fa"
+            render={({ field }) => (
+              <FormItem className="flex items-start gap-3 space-y-0">
+                <FormControl>
+                  <input
+                    type="checkbox"
+                    checked={field.value}
+                    onChange={(e) => field.onChange(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+                  />
+                </FormControl>
+                <div>
+                  <FormLabel>Double authentification obligatoire</FormLabel>
+                  <p className="text-sm text-muted-foreground">
+                    Un compte qui ne l'a pas encore configurée est dirigé vers « Mon compte » à sa
+                    prochaine connexion. Configurez-la d'abord sur votre propre compte.
+                  </p>
+                </div>
+              </FormItem>
+            )}
+          />
+          <Button type="submit" disabled={form.formState.isSubmitting}>
+            Enregistrer
+          </Button>
+        </form>
+      </Form>
+    </SectionCard>
+  );
+}
+
+function DemoSection() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <SectionCard
+      id="demo"
+      title="Données de démonstration"
+      description="Disponible uniquement sur la base de développement, jamais en production. Remplace les campagnes, CV et historique par un jeu de CV fictifs ; les comptes et les paramètres sont conservés."
+    >
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button type="button" variant="outline" disabled={busy}>
+            {busy ? "Réinitialisation en cours (environ 3 minutes)…" : "Réinitialiser la démo"}
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Réinitialiser les données de démonstration ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Toutes les campagnes, tous les CV et tout l'historique actuels seront supprimés, puis
+              remplacés par 12 CV fictifs dont 9 analysés par l'IA (quelques centimes).
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const summary = await resetDemo();
+                  await router.invalidate();
+                  toast.success(summary.message);
+                } catch (error) {
+                  toast.error(errorMessage(error));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Réinitialiser
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </SectionCard>
+  );
+}

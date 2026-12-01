@@ -1,0 +1,202 @@
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { twoFactor as twoFactorPlugin } from "better-auth/plugins/two-factor";
+import { and, eq, like } from "drizzle-orm";
+import { LOGIN_CODE_MINUTES, type UserRole } from "../lib/user-schema";
+import { getDb } from "./db/client";
+import { account, session, twoFactor, user, verification } from "./db/schema";
+import { sendMail } from "./mail";
+import { getStoredSettings } from "./settings";
+
+const NO_BACKUP_EMAIL =
+  "Aucune adresse e-mail de secours n'est enregistrée pour ce compte. Demandez à l'administrateur de réinitialiser votre double authentification.";
+
+// Le code envoyé par e-mail sert uniquement à se connecter sans téléphone : il ne permet pas
+// d'activer la double authentification sans application d'authentification.
+const EMAIL_CODE_PATHS = new Set(["/two-factor/send-otp", "/two-factor/verify-otp"]);
+
+function loginCodeMessage(to: string, code: string) {
+  return {
+    to,
+    subject: "Tamis : votre code de connexion",
+    text: [
+      "Bonjour,",
+      "",
+      `Voici votre code de connexion à Tamis : ${code}`,
+      "",
+      `Il est valable ${LOGIN_CODE_MINUTES} minutes.`,
+      "Si vous n'avez pas demandé ce code, quelqu'un connaît peut-être votre mot de passe : changez-le depuis « Mon compte » et prévenez votre administrateur.",
+    ].join("\n"),
+  };
+}
+
+async function createAuth() {
+  const db = await getDb();
+  return betterAuth({
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema: { user, session, account, verification, twoFactor },
+    }),
+    // Pas d'inscription libre : les comptes sont créés depuis la page « Utilisateurs ».
+    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 10 },
+    session: { expiresIn: 60 * 60 * 24 * 7 }, // 7 jours
+    user: {
+      additionalFields: {
+        role: { type: "string", required: false, defaultValue: "recruteur", input: false },
+        // Modifiée uniquement depuis « Mon compte », après confirmation par code.
+        backupEmail: { type: "string", required: false, input: false },
+      },
+    },
+    // Plus de codes de secours : l'adresse e-mail de secours les remplace.
+    disabledPaths: ["/two-factor/verify-backup-code", "/two-factor/generate-backup-codes"],
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        const body = ctx.body as { method?: string } | undefined;
+        const emailOnly =
+          (ctx.path === "/two-factor/enable" && body?.method === "otp") ||
+          (EMAIL_CODE_PATHS.has(ctx.path) &&
+            (await getSessionFromCtx(ctx, { disableRefresh: true })) !== null);
+        if (emailOnly) {
+          throw APIError.from("FORBIDDEN", {
+            code: "EMAIL_CODE_LOGIN_ONLY",
+            message: "Le code envoyé par e-mail sert uniquement à la connexion.",
+          });
+        }
+      }),
+    },
+    // Double authentification : code à 6 chiffres d'une application sur le téléphone ; en
+    // secours, code à usage unique envoyé à l'adresse e-mail de secours.
+    plugins: [
+      twoFactorPlugin({
+        issuer: "Tamis",
+        backupCodeOptions: { amount: 0 },
+        otpOptions: {
+          period: LOGIN_CODE_MINUTES,
+          storeOTP: "hashed",
+          // Vérification synchrone : le message « aucune adresse » s'affiche à la connexion.
+          sendOTP: ({ user: u, otp }) => {
+            const to = (u as { backupEmail?: string | null }).backupEmail;
+            if (!to) {
+              throw APIError.from("BAD_REQUEST", {
+                code: "NO_BACKUP_EMAIL",
+                message: NO_BACKUP_EMAIL,
+              });
+            }
+            return sendMail(loginCodeMessage(to, otp));
+          },
+        },
+      }),
+    ],
+    advanced: { database: { generateId: () => crypto.randomUUID() } },
+  });
+}
+
+export type Auth = Awaited<ReturnType<typeof createAuth>>;
+
+const globalForAuth = globalThis as unknown as { __bbReveAuth?: Promise<Auth> | undefined };
+
+export function getAuth(): Promise<Auth> {
+  globalForAuth.__bbReveAuth ??= createAuth().catch((error) => {
+    globalForAuth.__bbReveAuth = undefined;
+    throw error;
+  });
+  return globalForAuth.__bbReveAuth;
+}
+
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  twoFactorEnabled: boolean;
+  backupEmail: string | null;
+};
+
+export async function getSessionUser(headers: Headers): Promise<SessionUser | null> {
+  const auth = await getAuth();
+  const result = await auth.api.getSession({ headers });
+  if (!result) return null;
+  const u = result.user as typeof result.user & {
+    role?: string;
+    twoFactorEnabled?: boolean | null;
+    backupEmail?: string | null;
+  };
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role === "admin" ? "admin" : "recruteur",
+    twoFactorEnabled: !!u.twoFactorEnabled,
+    backupEmail: u.backupEmail ?? null,
+  };
+}
+
+// Double authentification obligatoire et pas encore configurée : seul « Mon compte » est permis.
+export async function mustConfigureTwoFactor(current: SessionUser) {
+  return !current.twoFactorEnabled && (await getStoredSettings()).securite.require2fa;
+}
+
+// Personne connectée et autorisée à consulter les données (téléchargements, exports).
+export async function getAuthorizedUser(headers: Headers) {
+  const current = await getSessionUser(headers);
+  return current && !(await mustConfigureTwoFactor(current)) ? current : null;
+}
+
+// Vérifie le mot de passe actuel (changement de l'adresse e-mail de secours).
+export async function checkPassword(userId: string, password: string) {
+  const ctx = await (await getAuth()).$context;
+  const credential = await ctx.internalAdapter.findCredentialAccount(userId);
+  if (!credential?.password) return false;
+  return ctx.password.verify({ hash: credential.password, password });
+}
+
+// Téléphone perdu sans adresse de secours : l'administrateur efface la double authentification.
+// La personne est déconnectée partout et la configure de nouveau à sa prochaine connexion.
+export async function resetTwoFactor(userId: string) {
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    await tx.delete(twoFactor).where(eq(twoFactor.userId, userId));
+    await tx.update(user).set({ twoFactorEnabled: false }).where(eq(user.id, userId));
+    // Ordinateurs « de confiance » (sans code pendant 30 jours) et sessions ouvertes.
+    await tx
+      .delete(verification)
+      .where(and(eq(verification.value, userId), like(verification.identifier, "trust-device-%")));
+    await tx.delete(session).where(eq(session.userId, userId));
+  });
+}
+
+// Crée un compte e-mail + mot de passe sans passer par l'inscription publique (désactivée).
+export async function createCredentialUser(input: {
+  name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+}) {
+  const auth = await getAuth();
+  const ctx = await auth.$context;
+  const email = input.email.toLowerCase();
+  if (await ctx.internalAdapter.findUserByEmail(email)) {
+    throw new Error("Un compte existe déjà avec cette adresse e-mail.");
+  }
+  const hash = await ctx.password.hash(input.password);
+  const created = await ctx.internalAdapter.createUser(
+    { name: input.name, email, emailVerified: true, role: input.role },
+    { method: "admin" },
+  );
+  await ctx.internalAdapter.linkAccount({
+    userId: created.id,
+    providerId: "credential",
+    accountId: created.id,
+    password: hash,
+  });
+  return created;
+}
+
+// Définit un nouveau mot de passe (oubli, départ…) et déconnecte l'utilisateur partout.
+export async function setUserPassword(userId: string, password: string) {
+  const auth = await getAuth();
+  const ctx = await auth.$context;
+  await ctx.internalAdapter.updatePassword(userId, await ctx.password.hash(password));
+  await ctx.internalAdapter.deleteUserSessions(userId);
+}

@@ -1,0 +1,31 @@
+import { lt, sql } from "drizzle-orm";
+import { TRASH_DAYS } from "../lib/candidate-types";
+import { getDb } from "./db/client";
+import { campaigns, candidates, events } from "./db/schema";
+import { getStoredSettings } from "./settings";
+
+// Suppressions automatiques, au plus une fois par heure :
+// - CV et historique au-delà de la durée de conservation (Paramètres, 24 mois par défaut) ;
+//   les événements d'un CV supprimé partent avec lui ;
+// - corbeille vidée au bout de TRASH_DAYS jours (les CV d'une campagne partent avec elle).
+const globalForPurge = globalThis as unknown as { __bbRevePurgedAt?: number };
+
+export async function purgeExpired() {
+  const now = Date.now();
+  if (globalForPurge.__bbRevePurgedAt && now - globalForPurge.__bbRevePurgedAt < 3_600_000) return;
+  globalForPurge.__bbRevePurgedAt = now;
+  const db = await getDb();
+  const months = (await getStoredSettings()).securite.retentionMonths;
+  await db
+    .delete(candidates)
+    .where(lt(candidates.receivedAt, sql`now() - make_interval(months => ${months})`));
+  await db
+    .delete(events)
+    .where(lt(events.createdAt, sql`now() - make_interval(months => ${months})`));
+  await db
+    .delete(campaigns)
+    .where(lt(campaigns.deletedAt, sql`now() - make_interval(days => ${TRASH_DAYS})`));
+  await db
+    .delete(candidates)
+    .where(lt(candidates.deletedAt, sql`now() - make_interval(days => ${TRASH_DAYS})`));
+}

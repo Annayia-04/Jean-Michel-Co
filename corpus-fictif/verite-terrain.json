@@ -1,0 +1,999 @@
+{
+  "avertissement": "Données 100 % fictives, générées par scripts/corpus/generer.mjs. Ne pas modifier à la main : relancer npm run corpus.",
+  "politiques": {
+    "masquer": "doit être remplacé par une étiquette avant tout envoi",
+    "a_decider": "identifiant mais utile à l'analyse (ancien employeur, ville) : comportement à décider",
+    "garder": "ne doit pas être masqué"
+  },
+  "entitesPartagees": [
+    {
+      "valeur": "SIGNALÉTIQUE DU LEZ",
+      "categorie": "entreprise",
+      "note": "Employeur fictif (joue le rôle de l'agence). Présent dans le contrat de travail, l'assurance et le devis : il doit recevoir la même étiquette partout.",
+      "documents": [
+        "contrats/contrat-travail-CDI.pdf",
+        "contrats/contrat-travail-CDI.docx",
+        "contrats/assurance-decennale-scan.pdf",
+        "devis/devis-D-2026-0142.pdf"
+      ]
+    },
+    {
+      "valeur": "Olivier Castagné",
+      "categorie": "personne",
+      "note": "Président de l'employeur fictif. Même étiquette dans les trois types de documents.",
+      "documents": [
+        "contrats/contrat-travail-CDI.pdf",
+        "contrats/contrat-travail-CDI.docx",
+        "contrats/assurance-decennale-scan.pdf",
+        "devis/devis-D-2026-0142.pdf"
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "fichier": "cv/CV_Lea_Fontanel.pdf",
+      "type": "cv",
+      "format": "pdf",
+      "adequation": "forte",
+      "pieges": [
+        "nom dans le nom du fichier",
+        "nom dans l'auteur du PDF"
+      ],
+      "sensibles": [
+        {
+          "valeur": "Léa Fontanel",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "LÉA FONTANEL",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "12 rue des Glycines",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "34170 Castelnau-le-Lez",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "06 39 98 12 41",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "lea.fontanel@example.com",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Imprimerie Causse & Fils",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "Agence Kalimba Communication",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "Léa Fontanel (auteur du PDF)",
+          "categorie": "metadonnee",
+          "politique": "masquer"
+        }
+      ],
+      "aGarder": []
+    },
+    {
+      "fichier": "cv/Karim BENSAID - CV.docx",
+      "type": "cv",
+      "format": "docx",
+      "adequation": "moyenne",
+      "pieges": [
+        "accent sur le nom dans le texte (Bensaïd) mais pas dans le fichier (BENSAID)",
+        "lien LinkedIn contenant le nom",
+        "e-mail abrégé"
+      ],
+      "sensibles": [
+        {
+          "valeur": "Karim Bensaïd",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "BENSAID",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "06 39 98 30 77",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "k.bensaid34@example.net",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "linkedin.com/in/karim-bensaid-fictif",
+          "categorie": "lien",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Saint-Jean-de-Védas (34430)",
+          "categorie": "adresse",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "Rhéa Télécom Services",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "Bricomax",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "Karim Bensaïd (créateur du .docx)",
+          "categorie": "metadonnee",
+          "politique": "masquer"
+        }
+      ],
+      "aGarder": []
+    },
+    {
+      "fichier": "cv/CV Sophie-Anne DELMAS-ROUX.pdf",
+      "type": "cv",
+      "format": "pdf",
+      "adequation": "forte",
+      "pieges": [
+        "prénom et nom composés à tirets",
+        "nom en majuscules dans le fichier, en casse mixte dans le texte",
+        "auteur du PDF = initiales"
+      ],
+      "sensibles": [
+        {
+          "valeur": "Sophie-Anne Delmas-Roux",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "DELMAS-ROUX",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "4 bis impasse des Oliviers",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "30000 Nîmes",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "04 65 71 20 18",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "sa.delmasroux@example.org",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Studio Ocre Publicité",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "sadr (auteur du PDF)",
+          "categorie": "metadonnee",
+          "politique": "masquer"
+        }
+      ],
+      "aGarder": []
+    },
+    {
+      "fichier": "cv/cv_thomas.pdf",
+      "type": "cv",
+      "format": "pdf",
+      "adequation": "faible",
+      "pieges": [
+        "nom avec apostrophe (N'GUYEN VAN)",
+        "âge, nationalité et situation familiale à masquer (critères discriminatoires)"
+      ],
+      "sensibles": [
+        {
+          "valeur": "Thomas N'GUYEN VAN",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "thomas",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "29 ans",
+          "categorie": "age",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "française",
+          "categorie": "nationalite",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Célibataire",
+          "categorie": "situation_familiale",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "38 chemin de la Draye",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "34670 Baillargues",
+          "categorie": "adresse",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "06 39 98 58 03",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "thomas.nguyenvan@example.com",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Logisud Entrepôts",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        }
+      ],
+      "aGarder": []
+    },
+    {
+      "fichier": "cv/Ines_Marchetti_CV_2026.docx",
+      "type": "cv",
+      "format": "docx",
+      "adequation": "forte",
+      "pieges": [
+        "téléphone au format international",
+        "date et lieu de naissance",
+        "situation familiale avec enfants"
+      ],
+      "sensibles": [
+        {
+          "valeur": "Inès MARCHETTI",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Inès Marchetti",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "27 avenue de la Mer",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "34280 La Grande-Motte",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "+33 6 39 98 45 07",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "ines.marchetti@example.com",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "14/02/1998",
+          "categorie": "date_naissance",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Ajaccio",
+          "categorie": "lieu_naissance",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Mariée, 2 enfants",
+          "categorie": "situation_familiale",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Néon Concept Sète",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        }
+      ],
+      "aGarder": []
+    },
+    {
+      "fichier": "cv/JB Roussel CV.pdf",
+      "type": "cv",
+      "format": "pdf",
+      "adequation": "forte",
+      "pieges": [
+        "initiales JB dans le nom du fichier",
+        "date de naissance en toutes lettres",
+        "référence = tierce personne avec son téléphone"
+      ],
+      "sensibles": [
+        {
+          "valeur": "Jean-Baptiste ROUSSEL",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "JB Roussel",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "jb.roussel@example.org",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "3 juin 1974",
+          "categorie": "date_naissance",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "15 rue Saint-Guilhem",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "34000 Montpellier",
+          "categorie": "adresse",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "01 99 00 37 62",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Hélène Brunet",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "06 39 98 66 10",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Agence Imprim'Express",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "Groupe Vitrolux",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "Jean-Baptiste Roussel (auteur du PDF)",
+          "categorie": "metadonnee",
+          "politique": "masquer"
+        }
+      ],
+      "aGarder": []
+    },
+    {
+      "fichier": "cv/CV-Manon-Petit.pdf",
+      "type": "cv",
+      "format": "pdf",
+      "adequation": "faible",
+      "pieges": [
+        "le nom de famille Petit est aussi un mot courant : « petite entreprise » ne doit pas être masqué"
+      ],
+      "sensibles": [
+        {
+          "valeur": "Manon PETIT",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "06 39 98 91 26",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "manon.petit.pro@example.com",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Burger Station Odysseum",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        }
+      ],
+      "aGarder": [
+        "petite entreprise"
+      ]
+    },
+    {
+      "fichier": "cv/CV_receptionniste.pdf",
+      "type": "cv",
+      "format": "pdf",
+      "adequation": "moyenne",
+      "pieges": [
+        "le nom de famille Marie ressemble au prénom et à « mariée »",
+        "situation « pacsé »",
+        "nom absent du fichier et des métadonnées"
+      ],
+      "sensibles": [
+        {
+          "valeur": "Aurélien Marie",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Pacsé",
+          "categorie": "situation_familiale",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "9 allée Paul Valéry",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "34070 Montpellier",
+          "categorie": "adresse",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "06 39 98 14 92",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "aurelien.marie@example.net",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Hôtel Les Arceaux",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        }
+      ],
+      "aGarder": []
+    },
+    {
+      "fichier": "cv/Candidature assistante commerciale.pdf",
+      "type": "cv",
+      "format": "pdf",
+      "adequation": "forte",
+      "pieges": [
+        "le nom n'est PAS en en-tête : il n'apparaît qu'en pied de page",
+        "référence = tierce personne + son entreprise"
+      ],
+      "sensibles": [
+        {
+          "valeur": "Chloé Garnier",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "chloe.garnier@example.com",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "06 39 98 73 25",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Lunel (34400)",
+          "categorie": "adresse",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "Patrick Lenoir",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Lenoir Impression",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        }
+      ],
+      "aGarder": []
+    },
+    {
+      "fichier": "cv/scan_20261118.pdf",
+      "type": "cv",
+      "format": "scan",
+      "adequation": "moyenne",
+      "pieges": [
+        "CV scanné : aucun texte extractible, OCR obligatoire",
+        "nom en deux mots dont un article (El)"
+      ],
+      "sensibles": [
+        {
+          "valeur": "Yasmine EL AMRANI",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "9 rue du Pic Saint-Loup",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "34820 Teyran",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "04 65 71 09 54",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "yasmine.elamrani@example.com",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Cabinet de radiologie des Garrigues",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        }
+      ],
+      "aGarder": []
+    },
+    {
+      "fichier": "contrats/contrat-travail-CDI.pdf",
+      "type": "contrat_travail",
+      "format": "pdf",
+      "pieges": [
+        "nom de la salariée dans l'auteur, le titre et le sujet du PDF",
+        "initiales O.C. / C.F. en pied de page",
+        "signatures scannées (images)",
+        "n° de sécurité sociale avec clé, IBAN, immatriculation de véhicule",
+        "SIREN, SIRET et RCS de l'employeur",
+        "clause de non-concurrence sans contrepartie financière : point de vigilance attendu"
+      ],
+      "sensibles": [
+        {
+          "valeur": "SIGNALÉTIQUE DU LEZ",
+          "categorie": "entreprise",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "934 158 262",
+          "categorie": "siren",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "934 158 262 00014",
+          "categorie": "siret",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "RCS de Montpellier sous le numéro 934 158 262",
+          "categorie": "rcs",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "18 rue des Artisans, ZA du Salaison, 34740 Vendargues",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Olivier Castagné",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Camille Ferrand",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "22/09/1996",
+          "categorie": "date_naissance",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Béziers (34)",
+          "categorie": "lieu_naissance",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "française",
+          "categorie": "nationalite",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "6 allée des Micocouliers, 34130 Mauguio",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "2 96 09 34 032 117 38",
+          "categorie": "secu",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "FR76 3000 6000 0112 3456 7890 189",
+          "categorie": "iban",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "GH-482-KT",
+          "categorie": "immatriculation",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "06 39 98 40 11",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "MGS-34-55218",
+          "categorie": "numero_contrat",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Mutuelle Garrigue Santé",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "O.C. / C.F.",
+          "categorie": "initiales",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "signature de l'employeur (image)",
+          "categorie": "signature",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "signature de la salariée (image)",
+          "categorie": "signature",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Camille FERRAND (auteur), titre et sujet du PDF ; créateur et dernier modificateur du .docx",
+          "categorie": "metadonnee",
+          "politique": "masquer"
+        }
+      ],
+      "aGarder": [
+        "URSSAF Languedoc-Roussillon",
+        "IDCC 86",
+        "Hérault",
+        "Gard"
+      ]
+    },
+    {
+      "fichier": "contrats/contrat-travail-CDI.docx",
+      "type": "contrat_travail",
+      "format": "docx",
+      "pieges": [
+        "nom de la salariée dans l'auteur, le titre et le sujet du PDF",
+        "initiales O.C. / C.F. en pied de page",
+        "signatures scannées (images)",
+        "n° de sécurité sociale avec clé, IBAN, immatriculation de véhicule",
+        "SIREN, SIRET et RCS de l'employeur",
+        "clause de non-concurrence sans contrepartie financière : point de vigilance attendu"
+      ],
+      "sensibles": [
+        {
+          "valeur": "SIGNALÉTIQUE DU LEZ",
+          "categorie": "entreprise",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "934 158 262",
+          "categorie": "siren",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "934 158 262 00014",
+          "categorie": "siret",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "RCS de Montpellier sous le numéro 934 158 262",
+          "categorie": "rcs",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "18 rue des Artisans, ZA du Salaison, 34740 Vendargues",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Olivier Castagné",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Camille Ferrand",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "22/09/1996",
+          "categorie": "date_naissance",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Béziers (34)",
+          "categorie": "lieu_naissance",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "française",
+          "categorie": "nationalite",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "6 allée des Micocouliers, 34130 Mauguio",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "2 96 09 34 032 117 38",
+          "categorie": "secu",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "FR76 3000 6000 0112 3456 7890 189",
+          "categorie": "iban",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "GH-482-KT",
+          "categorie": "immatriculation",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "06 39 98 40 11",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "MGS-34-55218",
+          "categorie": "numero_contrat",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Mutuelle Garrigue Santé",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "O.C. / C.F.",
+          "categorie": "initiales",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "signature de l'employeur (image)",
+          "categorie": "signature",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "signature de la salariée (image)",
+          "categorie": "signature",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Camille FERRAND (auteur), titre et sujet du PDF ; créateur et dernier modificateur du .docx",
+          "categorie": "metadonnee",
+          "politique": "masquer"
+        }
+      ],
+      "aGarder": [
+        "URSSAF Languedoc-Roussillon",
+        "IDCC 86",
+        "Hérault",
+        "Gard"
+      ]
+    },
+    {
+      "fichier": "contrats/assurance-decennale-scan.pdf",
+      "type": "contrat_assurance",
+      "format": "scan",
+      "pieges": [
+        "document entièrement scanné : OCR obligatoire",
+        "n° ORIAS et n° de police",
+        "signature et tampon du courtier"
+      ],
+      "sensibles": [
+        {
+          "valeur": "CÉVENNES ASSURANCES MUTUELLES",
+          "categorie": "entreprise",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "2 boulevard Gambetta, 30100 Alès",
+          "categorie": "adresse",
+          "politique": "a_decider"
+        },
+        {
+          "valeur": "CDV-2026-004718",
+          "categorie": "numero_contrat",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "SIGNALÉTIQUE DU LEZ",
+          "categorie": "entreprise",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "934 158 262 00014",
+          "categorie": "siret",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "18 rue des Artisans, ZA du Salaison, 34740 Vendargues",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Olivier Castagné",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Cabinet Valette Courtage",
+          "categorie": "entreprise",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Hugo Valette",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "19 004 512",
+          "categorie": "orias",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "04 65 71 88 30",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "h.valette@example.org",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "signatures (images)",
+          "categorie": "signature",
+          "politique": "masquer"
+        }
+      ],
+      "aGarder": []
+    },
+    {
+      "fichier": "devis/devis-D-2026-0142.pdf",
+      "type": "devis",
+      "format": "pdf",
+      "pieges": [
+        "logo du client en image dans l'en-tête",
+        "le nom commercial du client apparaît aussi dans la désignation d'une ligne",
+        "SIRET du client et de l'émetteur",
+        "nom du client dans le titre du PDF"
+      ],
+      "sensibles": [
+        {
+          "valeur": "LES FOURNILS D'OC",
+          "categorie": "entreprise",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Les Fournils d'Oc",
+          "categorie": "entreprise",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "841 275 936 00018",
+          "categorie": "siret",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "3 place de la Mairie, 34160 Castries",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Nadia Ferrer",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "06 39 98 52 14",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "n.ferrer@example.com",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "logo « Les Fournils d'Oc » (image)",
+          "categorie": "logo",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "SIGNALÉTIQUE DU LEZ",
+          "categorie": "entreprise",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "934 158 262 00014",
+          "categorie": "siret",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "FR 74 934158262",
+          "categorie": "tva_intracom",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "18 rue des Artisans, ZA du Salaison, 34740 Vendargues",
+          "categorie": "adresse",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "04 65 71 66 00",
+          "categorie": "telephone",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "contact.lez@example.com",
+          "categorie": "email",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Olivier Castagné",
+          "categorie": "personne",
+          "politique": "masquer"
+        },
+        {
+          "valeur": "Les Fournils d'Oc (titre du PDF), Olivier Castagné (auteur)",
+          "categorie": "metadonnee",
+          "politique": "masquer"
+        }
+      ],
+      "aGarder": []
+    }
+  ]
+}

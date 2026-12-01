@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "backup_email" text;
