@@ -106,9 +106,9 @@ function parse(map: Record<string, Raw>): StoredSettings {
     securite: {
       retentionMonths:
         Number.isInteger(months) && months >= 1 && months <= 60 ? months : DEFAULT_RETENTION_MONTHS,
-      // Facultative par défaut (projet hackathon) : l'administrateur peut la rendre obligatoire
-      // dans Paramètres › Sécurité.
-      require2fa: bool(se["require2fa"], false),
+      // Obligatoire par défaut : chaque compte la configure à sa première connexion
+      // (l'administrateur peut la rendre facultative dans Paramètres › Sécurité).
+      require2fa: bool(se["require2fa"], true),
     },
   };
 }

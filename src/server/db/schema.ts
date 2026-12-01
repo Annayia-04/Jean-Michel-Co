@@ -118,6 +118,23 @@ export const sasDocuments = pgTable(
   (t) => [index("sas_documents_created_idx").on(t.createdAt)],
 );
 
+// Réponses de l'IA obtenues sur un document stocké : demande et réponse telles qu'échangées avec
+// l'IA (avec étiquettes) ; les vrais noms sont remis à l'affichage, à partir de la table locale.
+export const sasAnswers = pgTable(
+  "sas_answers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => sasDocuments.id, { onDelete: "cascade" }),
+    request: text("request").notNull(),
+    answerLabeled: text("answer_labeled").notNull(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("sas_answers_document_idx").on(t.documentId)],
+);
+
 // Historique : parcours de chaque candidat et journal des actions (qui a fait quoi, quand).
 // Les événements d'un candidat sont supprimés avec son CV (24 mois) ; les autres ne contiennent
 // que des codes (CAND-012) et des libellés, jamais de nom de candidat.

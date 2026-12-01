@@ -7,11 +7,13 @@ import {
   askAi,
   forgetDocument,
   labelValues,
+  listAnswers,
   listStoredDocuments,
   moveStoredDocument,
   previewDocument,
   receiveDocument,
   restoreAnswer,
+  saveAnswer,
   storeDocument,
   storedForAi,
   trashStoredDocument,
@@ -49,7 +51,7 @@ export const sasPreview = createServerFn({ method: "POST" })
 export const sasValidate = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(choicesSchema)
-  .handler(({ data }) => validateDocument(data.id, data));
+  .handler(({ data, context }) => validateDocument(data.id, data, context.user.id));
 
 export const sasForget = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -65,9 +67,10 @@ export const sasAsk = createServerFn({ method: "POST" })
     z.object({
       labeledText: z.string().min(1).max(400_000),
       request: z.string().trim().min(3, "Écrivez votre demande.").max(4_000),
+      documentId: z.string().uuid().optional(),
     }),
   )
-  .handler(({ data }) => askAi(data.labeledText, data.request));
+  .handler(({ data, context }) => askAi(data.labeledText, data.request, data.documentId, context.user.id));
 
 export const sasStore = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -106,5 +109,20 @@ export const sasLabelValues = createServerFn({ method: "POST" })
 
 export const sasRestore = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ text: z.string().min(1, "Collez la réponse de l'IA.").max(200_000) }))
-  .handler(({ data }) => restoreAnswer(data.text));
+  .validator(
+    z.object({
+      text: z.string().min(1, "Collez la réponse de l'IA.").max(200_000),
+      documentId: z.string().uuid().optional(),
+      request: z.string().max(4_000).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    // Réponse collée depuis Claude : conservée avec le document, comme une réponse directe.
+    if (data.documentId) await saveAnswer(data.documentId, data.request ?? "", data.text, context.user.id);
+    return restoreAnswer(data.text);
+  });
+
+export const sasAnswers = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ documentId: z.string().uuid() }))
+  .handler(({ data }) => listAnswers(data.documentId));

@@ -134,6 +134,8 @@ function SasPage() {
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const previewTicket = useRef(0);
   const [storedName, setStoredName] = useState<string | null>(null);
+  // Document enregistré dans « Documents » (à la validation ou ouvert depuis l'explorateur).
+  const [storedId, setStoredId] = useState<string | null>(null);
   const stored = Route.useLoaderData();
   const router = useRouter();
 
@@ -171,6 +173,7 @@ function SasPage() {
     setAnswer("");
     setRestored(null);
     setStoredName(null);
+    setStoredId(null);
   }
 
   async function receive(file: File | undefined) {
@@ -237,6 +240,7 @@ function SasPage() {
     setBusy(true);
     try {
       const v = await sasValidate({ data: { id: preview.id, keep, manual, docType } });
+      setStoredId(v.storedId || null);
       setReviewSeconds(Math.round((Date.now() - reviewStart) / 1000));
       setValidatedText(v.labeledText);
       setStep("demande");
@@ -262,7 +266,7 @@ function SasPage() {
   async function askNow() {
     setBusy(true);
     try {
-      const r = await sasAsk({ data: { labeledText: validatedText, request } });
+      const r = await sasAsk({ data: { labeledText: validatedText, request, documentId: storedId ?? undefined } });
       setAnswer(r.answer);
       setRestored({ restored: r.restored, replaced: r.replaced, unknown: r.unknown, alreadyClear: r.alreadyClear });
       setTaskSeconds(Math.round((Date.now() - taskStart) / 1000));
@@ -298,6 +302,7 @@ function SasPage() {
       const doc = await sasStoredForAi({ data: { id } });
       setPreview(null);
       setStoredName(doc.fileName);
+      setStoredId(id);
       setValidatedText(doc.labeledText);
       setDocType(doc.docType);
       setAnswer("");
@@ -326,7 +331,7 @@ function SasPage() {
   async function restoreNames() {
     setBusy(true);
     try {
-      const r = await sasRestore({ data: { text: answer } });
+      const r = await sasRestore({ data: { text: answer, documentId: storedId ?? undefined, request } });
       setRestored(r);
       setTaskSeconds(Math.round((Date.now() - taskStart) / 1000));
       setStep("restitution");
@@ -636,7 +641,7 @@ function SasPage() {
                 disabled={busy || preview.leaks.length > 0}
                 onClick={() => void storeOnly()}
               >
-                Stocker seulement
+                Enregistrer seulement
               </Button>
               <p className="mt-1 text-xs text-muted-foreground">
                 Enregistre le fichier et sa version étiquetée dans la base, sans rien envoyer à l'IA.
@@ -682,7 +687,17 @@ function SasPage() {
             <Button disabled={busy || !request.trim()} onClick={() => void askNow()}>
               {busy ? "L'IA rédige sa réponse…" : "Envoyer à l'IA"}
             </Button>
-            <Button variant="ghost" onClick={reset}>Nouveau document</Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                toast.success("Document enregistré dans « Documents ».");
+                reset();
+                void router.invalidate();
+              }}
+            >
+              Terminer sans demander à l'IA
+            </Button>
             {busy && <span className="text-sm text-muted-foreground" aria-live="polite">Jusqu'à une minute pour un long document.</span>}
           </div>
 
