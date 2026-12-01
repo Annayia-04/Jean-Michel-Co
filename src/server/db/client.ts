@@ -64,30 +64,30 @@ async function migrate(db: Db) {
 }
 
 const globalForDb = globalThis as unknown as {
-  __bbReveDb?: Promise<Db> | undefined;
-  __bbReveMigrating?: Promise<void> | undefined;
-  __bbReveMigrated?: number | undefined;
+  __oreegamiDb?: Promise<Db> | undefined;
+  __oreegamiMigrating?: Promise<void> | undefined;
+  __oreegamiMigrated?: number | undefined;
 };
 
 // Une seule connexion par processus (évite d'ouvrir deux fois PGlite lors du rechargement à chaud).
 // Les migrations sont (re)vérifiées dès que le nombre de fichiers change, y compris à chaud en développement.
 export async function getDb(): Promise<Db> {
-  globalForDb.__bbReveDb ??= connect().catch((error) => {
-    globalForDb.__bbReveDb = undefined;
+  globalForDb.__oreegamiDb ??= connect().catch((error) => {
+    globalForDb.__oreegamiDb = undefined;
     throw error;
   });
-  const db = await globalForDb.__bbReveDb;
+  const db = await globalForDb.__oreegamiDb;
 
   const count = Object.keys(migrationFiles).length;
-  if (globalForDb.__bbReveMigrated !== count) {
-    globalForDb.__bbReveMigrating ??= migrate(db)
+  if (globalForDb.__oreegamiMigrated !== count) {
+    globalForDb.__oreegamiMigrating ??= migrate(db)
       .then(() => {
-        globalForDb.__bbReveMigrated = count;
+        globalForDb.__oreegamiMigrated = count;
       })
       .finally(() => {
-        globalForDb.__bbReveMigrating = undefined;
+        globalForDb.__oreegamiMigrating = undefined;
       });
-    await globalForDb.__bbReveMigrating;
+    await globalForDb.__oreegamiMigrating;
   }
   return db;
 }

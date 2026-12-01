@@ -114,7 +114,7 @@ function parse(map: Record<string, Raw>): StoredSettings {
 }
 
 const globalForSettings = globalThis as unknown as {
-  __bbReveSettings?: Promise<StoredSettings> | undefined;
+  __oreegamiSettings?: Promise<StoredSettings> | undefined;
 };
 
 async function load() {
@@ -125,11 +125,11 @@ async function load() {
 
 // Paramètres complets (secrets chiffrés), mis en cache jusqu'au prochain enregistrement.
 export function getStoredSettings(): Promise<StoredSettings> {
-  globalForSettings.__bbReveSettings ??= load().catch((error) => {
-    globalForSettings.__bbReveSettings = undefined;
+  globalForSettings.__oreegamiSettings ??= load().catch((error) => {
+    globalForSettings.__oreegamiSettings = undefined;
     throw error;
   });
-  return globalForSettings.__bbReveSettings;
+  return globalForSettings.__oreegamiSettings;
 }
 
 export async function writeSection<S extends Section>(
@@ -147,7 +147,7 @@ export async function writeSection<S extends Section>(
       target: settings.key,
       set: { value: json, updatedAt: now, updatedBy: actorId },
     });
-  globalForSettings.__bbReveSettings = undefined;
+  globalForSettings.__oreegamiSettings = undefined;
 }
 
 // Met à jour une partie d'une section (résultats de test, dernier import…) sans toucher au reste.

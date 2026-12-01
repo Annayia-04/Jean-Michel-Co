@@ -65,7 +65,26 @@ function duration(seconds: number) {
   return m ? `${m} min ${String(s).padStart(2, "0")} s` : `${s} s`;
 }
 
-const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
+// Téléchargement d'un fichier produit dans le navigateur. L'adresse temporaire est libérée un peu
+// plus tard : la libérer aussitôt peut annuler le téléchargement dans certains navigateurs.
+function saveBlob(blob: Blob, fileName: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
+async function copyText(text: string, success: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(success);
+  } catch {
+    toast.error("Copie refusée par le navigateur : sélectionnez le texte et copiez-le à la main (Ctrl+C).");
+  }
+}
 
 function SasPage() {
   const preset = Route.useSearch();
@@ -95,6 +114,7 @@ function SasPage() {
   const [docTitle, setDocTitle] = useState("");
   const { orgName } = Route.useRouteContext();
   const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const previewTicket = useRef(0);
 
   // Chronomètre de la relecture (objectif : moins de 2 minutes).
   useEffect(() => {
@@ -163,8 +183,11 @@ function SasPage() {
     setKeep(k);
     setManual(m);
     setDocType(d);
+    // Clics rapprochés : seule la réponse à la dernière demande est affichée.
+    const ticket = ++previewTicket.current;
     try {
-      setPreview(await sasPreview({ data: { id: preview.id, keep: k, manual: m, docType: d } }));
+      const next = await sasPreview({ data: { id: preview.id, keep: k, manual: m, docType: d } });
+      if (ticket === previewTicket.current) setPreview(next);
     } catch (e) {
       toast.error(errorText(e, "Mise à jour impossible."));
     }
@@ -201,8 +224,10 @@ function SasPage() {
       toast.error("Écrivez votre demande avant de copier.");
       return;
     }
-    await navigator.clipboard.writeText(buildClaudeMessage(request, validatedText));
-    toast.success("Copié : collez-le dans Claude, puis revenez coller sa réponse ici.");
+    await copyText(
+      buildClaudeMessage(request, validatedText),
+      "Copié : collez-le dans Claude, puis revenez coller sa réponse ici.",
+    );
   }
 
   async function restoreNames() {
@@ -245,23 +270,19 @@ function SasPage() {
       toast.error(`Étiquettes inconnues encore présentes : ${left.labels.join(", ")}. Corrigez la réponse.`);
       return;
     }
-    const blob = await docxBlob(finalText, { title: docTitle || "Document", organisation: orgName });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${(docTitle || "Document").replace(/[\\/:*?"<>|]/g, "-")}.docx`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    toast.success("Document Word téléchargé.");
+    try {
+      const blob = await docxBlob(finalText, { title: docTitle || "Document", organisation: orgName });
+      saveBlob(blob, `${(docTitle || "Document").replace(/[\\/:*?"<>|]/g, "-")}.docx`);
+      toast.success("Document Word téléchargé.");
+    } catch (e) {
+      toast.error(errorText(e, "Création du document Word impossible."));
+    }
   }
 
   function download() {
     if (!restored) return;
     const blob = new Blob([restored.restored], { type: "text/plain;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${(preview?.fileName ?? "document").replace(/\.[^.]+$/, "")} - reponse IA.txt`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    saveBlob(blob, `${(preview?.fileName ?? "document").replace(/\.[^.]+$/, "")} - reponse IA.txt`);
   }
 
   const elapsed = Math.max(0, Math.round((now - reviewStart) / 1000));
@@ -561,10 +582,7 @@ function SasPage() {
           )}
           <div className="mt-4 flex flex-wrap gap-3">
             <Button
-              onClick={() => {
-                void navigator.clipboard.writeText(restored.restored);
-                toast.success("Réponse copiée.");
-              }}
+              onClick={() => void copyText(restored.restored, "Réponse copiée.")}
             >
               Copier
             </Button>

@@ -27,7 +27,7 @@ public/__test-*/
 !.env.example
 *.table.json
 
-# Réglages locaux de Claude Code et anciens CV de démo de Tamis (inutilisés)
+# Réglages locaux de Claude Code et anciens CV de démo (inutilisés)
 .claude/settings.local.json
 demo/
 

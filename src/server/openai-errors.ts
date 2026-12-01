@@ -9,7 +9,7 @@ import {
 } from "openai";
 
 // Message en français pour une erreur d'appel à OpenAI (les messages du SDK sont en anglais).
-// Les erreurs déjà rédigées par Tamis sont renvoyées telles quelles.
+// Les erreurs déjà rédigées par l'application sont renvoyées telles quelles.
 export function openAiErrorMessage(error: unknown, model: string) {
   if (error instanceof AuthenticationError)
     return "Clé OpenAI refusée : vérifiez-la dans Paramètres › Intelligence artificielle.";

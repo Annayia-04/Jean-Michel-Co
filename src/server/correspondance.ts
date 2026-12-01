@@ -28,6 +28,21 @@ export async function loadTable(): Promise<Table> {
   }
 }
 
+// Une mise à jour à la fois : lecture, modification et écriture sans qu'une autre validation
+// s'intercale (sinon les entrées ajoutées par l'une seraient perdues).
+const g = globalThis as unknown as { __oreegamiTableLock?: Promise<unknown> };
+
+export async function updateTable<T>(change: (table: Table) => T | Promise<T>): Promise<T> {
+  const run = (g.__oreegamiTableLock ?? Promise.resolve()).then(async () => {
+    const table = await loadTable();
+    const result = await change(table);
+    await saveTable(table);
+    return result;
+  });
+  g.__oreegamiTableLock = run.catch(() => undefined);
+  return run;
+}
+
 export async function saveTable(table: Table) {
   const path = tablePath();
   await mkdir(dirname(path), { recursive: true });

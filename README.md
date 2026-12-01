@@ -1,16 +1,17 @@
-# Hackathon Signarama : utiliser l'IA sans exposer les données sensibles
+# Hackathon Oreegami : utiliser l'IA sans exposer les données sensibles
 
 Outil local qui retire les données identifiantes (personnes, entreprises) des documents de Signarama Montpellier avant de les confier à une IA, puis remet les vrais noms dans la réponse. Brief complet : `A-LIRE_Brief-equipe-hackathon_Signarama.md`.
 
-Base de code : **Tamis**, un ATS existant (TanStack Start, React, Drizzle, PGlite), adapté au recrutement de Signarama.
+Stack : TanStack Start, React, Drizzle, PGlite (base embarquée), tesseract.js (OCR local), à partir d'un logiciel de recrutement existant.
 
 ## Ce qui marche aujourd'hui
-- Campagnes de recrutement « Assistant(e) commercial(e) et administratif(ve) » et « Technicien(ne) poseur d'enseignes ».
-- Dépôt de CV (PDF, .docx, .doc, .odt), anonymisation par règles en local, **relecture humaine obligatoire** avant tout envoi.
-- Analyse par l'IA du CV anonymisé : critères, score par axe, points forts, questions d'entretien.
+Après connexion, quatre espaces :
+- **Sas IA** : dépôt d'un document (PDF, y compris scanné, Word, LibreOffice, photo), étiquetage local (`[PERSONNE_1]`, `[ENTREPRISE_2]`, `[SIRET_1]`…), relecture express chronométrée, demandes prêtes à l'emploi, copie pour Claude, puis restauration des vrais noms dans la réponse. La table de correspondance est chiffrée et rangée hors du projet.
+- **RH** : campagnes de recrutement, réception et tri des CV anonymisés, préparation des entretiens.
+- **Contrats** : avenant de passage en CDI, contrat pour un nouveau salarié (données à compléter puis export Word sans nom dans les propriétés du fichier), points de vigilance.
+- **Devis** : analyse d'un devis ou d'un appel d'offres confidentiel.
 
-## Prochaines étapes
-Étiquettes numérotées (`[PERSONNE_1]`, `[ENTREPRISE_2]`) avec table de correspondance locale et restauration, règles entreprise (SIRET, RCS, IBAN), OCR des scans, contrats et devis, modèle de contrat à dupliquer. Détail dans `CLAUDE.md`.
+Détail technique et feuille de route dans `CLAUDE.md`.
 
 ## Règles impératives
 - **Aucun vrai document client dans ce dépôt ni dans un dossier lu par un agent IA** (Claude Code, Codex). Développer uniquement avec `corpus-fictif/`.

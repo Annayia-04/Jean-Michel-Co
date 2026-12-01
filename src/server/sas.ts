@@ -10,9 +10,10 @@ import {
   type PseudonymizeOptions,
   type Table,
 } from "../lib/pseudonymize";
-import { KIND_ORDER, guessDocType, type DocType, type SasGroup, type SasPreview } from "../lib/sas";
-import { loadTable, saveTable } from "./correspondance";
+import { DOC_TYPES, KIND_ORDER, guessDocType, type DocType, type SasGroup, type SasPreview } from "../lib/sas";
+import { loadTable, updateTable } from "./correspondance";
 import { dataDir } from "./data-dir";
+import { UnsupportedFormatError } from "./documents";
 import { readDocument } from "./ocr";
 
 // Sas : le document d'origine n'est jamais écrit sur le disque. Son texte reste en mémoire le
@@ -30,8 +31,8 @@ type Pending = {
 };
 
 const TTL_MS = 2 * 3_600_000;
-const g = globalThis as unknown as { __tamisSas?: Map<string, Pending> };
-const pending = (g.__tamisSas ??= new Map());
+const g = globalThis as unknown as { __oreegamiSas?: Map<string, Pending> };
+const pending = (g.__oreegamiSas ??= new Map());
 
 function sweep() {
   const now = Date.now();
@@ -124,7 +125,16 @@ function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoic
 }
 
 export async function receiveDocument(fileName: string, bytes: Uint8Array) {
-  const doc = await readDocument(bytes);
+  let doc: Awaited<ReturnType<typeof readDocument>>;
+  try {
+    doc = await readDocument(bytes);
+  } catch (error) {
+    if (error instanceof UnsupportedFormatError) {
+      throw new Error("Format non pris en charge : PDF, Word (.docx, .doc), LibreOffice (.odt) ou photo (JPEG, PNG).");
+    }
+    console.error("Sas : lecture impossible", error);
+    throw new Error("Fichier illisible ou protégé par un mot de passe.");
+  }
   if (!doc.readable) {
     throw new Error(
       "Aucun texte lisible dans ce fichier, même par reconnaissance de caractères : scan trop flou ou page blanche ?",
@@ -156,26 +166,30 @@ const VALIDATED = () => join(dataDir(), "valides");
 // dossier « valides » (lu par le connecteur Claude Desktop), et le texte d'origine est oublié.
 export async function validateDocument(id: string, choices: ReviewChoices) {
   const p = get(id);
-  const table = await loadTable();
-  const preview = buildPreview(id, p, table, choices);
-  if (preview.leaks.length) {
-    throw new Error(`Données encore visibles : ${preview.leaks.join(", ")}. Masquez-les avant de valider.`);
-  }
-  await saveTable(table);
+  // Lecture, mise à jour et écriture de la table en une seule opération (pas de perte si deux
+  // documents sont validés en même temps).
+  const preview = await updateTable((table) => {
+    const result = buildPreview(id, p, table, choices);
+    if (result.leaks.length) {
+      throw new Error(`Données encore visibles : ${result.leaks.join(", ")}. Masquez-les avant de valider.`);
+    }
+    return result;
+  });
 
-  const day = new Date().toISOString().slice(0, 10);
-  const slug = normalize(p.fileName.replace(/\.[^.]+$/, "")).replace(/[^a-z0-9]+/g, "-").slice(0, 40);
-  const fileId = `${day}-${preview.docType}-${slug || "document"}-${id.slice(0, 6)}`;
+  // Ni l'identifiant ni le titre ne reprennent le nom du fichier : il contient souvent un nom de
+  // personne (« CV_Lea_Fontanel.pdf ») et ce dossier est lu par le connecteur Claude Desktop.
+  const now = new Date();
+  const fileId = `${now.toISOString().slice(0, 10)}-${preview.docType}-${id.slice(0, 8)}`;
   const dir = VALIDATED();
   await mkdir(dir, { recursive: true });
   const record = {
     version: 1,
     id: fileId,
-    titre: `${p.fileName} (étiqueté)`,
+    titre: `${DOC_TYPES[preview.docType]} validé le ${now.toLocaleDateString("fr-FR")} à ${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`,
     type: preview.docType,
     texteEtiquete: preview.labeledText,
     etiquettes: [...new Set(preview.labeledText.match(/(?<=\[)[A-Z_]+_\d+(?:_NOM)?(?=\])/g) ?? [])],
-    valideLe: new Date().toISOString(),
+    valideLe: now.toISOString(),
   };
   const target = join(dir, `${fileId}.json`);
   await writeFile(`${target}.tmp`, JSON.stringify(record, null, 2), "utf8");

@@ -19,11 +19,11 @@ const EMAIL_CODE_PATHS = new Set(["/two-factor/send-otp", "/two-factor/verify-ot
 function loginCodeMessage(to: string, code: string) {
   return {
     to,
-    subject: "Tamis : votre code de connexion",
+    subject: "Hackathon Oreegami : votre code de connexion",
     text: [
       "Bonjour,",
       "",
-      `Voici votre code de connexion à Tamis : ${code}`,
+      `Voici votre code de connexion à Hackathon Oreegami : ${code}`,
       "",
       `Il est valable ${LOGIN_CODE_MINUTES} minutes.`,
       "Si vous n'avez pas demandé ce code, quelqu'un connaît peut-être votre mot de passe : changez-le depuis « Mon compte » et prévenez votre administrateur.",
@@ -82,7 +82,7 @@ async function createAuth() {
     // secours, code à usage unique envoyé à l'adresse e-mail de secours.
     plugins: [
       twoFactorPlugin({
-        issuer: "Tamis",
+        issuer: "Hackathon Oreegami",
         backupCodeOptions: { amount: 0 },
         otpOptions: {
           period: LOGIN_CODE_MINUTES,
@@ -107,14 +107,14 @@ async function createAuth() {
 
 export type Auth = Awaited<ReturnType<typeof createAuth>>;
 
-const globalForAuth = globalThis as unknown as { __bbReveAuth?: Promise<Auth> | undefined };
+const globalForAuth = globalThis as unknown as { __oreegamiAuth?: Promise<Auth> | undefined };
 
 export function getAuth(): Promise<Auth> {
-  globalForAuth.__bbReveAuth ??= createAuth().catch((error) => {
-    globalForAuth.__bbReveAuth = undefined;
+  globalForAuth.__oreegamiAuth ??= createAuth().catch((error) => {
+    globalForAuth.__oreegamiAuth = undefined;
     throw error;
   });
-  return globalForAuth.__bbReveAuth;
+  return globalForAuth.__oreegamiAuth;
 }
 
 export type SessionUser = {

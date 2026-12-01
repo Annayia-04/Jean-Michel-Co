@@ -45,11 +45,11 @@ export async function startBackupEmailChange(userId: string, email: string) {
   try {
     await sendMail({
       to: email,
-      subject: "Tamis : confirmez votre adresse e-mail de secours",
+      subject: "Hackathon Oreegami : confirmez votre adresse e-mail de secours",
       text: [
         "Bonjour,",
         "",
-        `Pour faire de cette adresse l'adresse e-mail de secours de votre compte Tamis, saisissez ce code dans « Mon compte » : ${code}`,
+        `Pour faire de cette adresse l'adresse e-mail de secours de votre compte Hackathon Oreegami, saisissez ce code dans « Mon compte » : ${code}`,
         "",
         `Il est valable ${LOGIN_CODE_MINUTES} minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.`,
       ].join("\n"),

@@ -57,7 +57,7 @@ export async function sendMail(message: MailMessage) {
   });
   try {
     await transport.sendMail({
-      from: { name: "Tamis", address: creds.address },
+      from: { name: "Hackathon Oreegami", address: creds.address },
       to: message.to,
       subject: message.subject,
       text: message.text,

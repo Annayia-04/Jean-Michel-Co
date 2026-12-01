@@ -1,4 +1,4 @@
-// Mesure l'anonymisation actuelle (règles de Tamis) sur le corpus fictif, sans base ni IA :
+// Mesure l'anonymisation actuelle (règles du module RH) sur le corpus fictif, sans base ni IA :
 // même chaîne que l'import d'un CV (readCv puis anonymize), comparée à verite-terrain.json.
 // Usage : npm run test:anonymisation  (option --details pour afficher le texte masqué)
 

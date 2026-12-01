@@ -21,10 +21,10 @@ Un **serveur MCP local** (transport stdio), déclaré dans Claude Desktop, qui d
 Quand Charlène valide un document dans le Sas, celui-ci écrit sa version étiquetée dans :
 
 ```
-%LOCALAPPDATA%\Tamis-Signarama\valides\<id>.json
+%LOCALAPPDATA%\Hackathon-Oreegami\valides\<id>.json
 ```
 
-(à défaut de `LOCALAPPDATA` : `~/.local/share/Tamis-Signarama/valides/`). Le Sas est en cours de développement. **En attendant, crée toi-même des fichiers d'exemple à ce format**, à partir du corpus fictif.
+(à défaut de `LOCALAPPDATA` : `~/.local/share/Hackathon-Oreegami/valides/`, ou `OREEGAMI_DATA_DIR/valides/` si cette variable est définie). Le Sas est en cours de développement. **En attendant, crée toi-même des fichiers d'exemple à ce format**, à partir du corpus fictif.
 
 ```json
 {

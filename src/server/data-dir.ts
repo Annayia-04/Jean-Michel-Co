@@ -3,16 +3,33 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 // Dossier des données locales : base embarquée (PGlite), boîte d'envoi de test, table de
-// correspondance. Exigence du brief : rien de sensible dans le dossier du projet, que lisent les
-// agents IA de développement. Par défaut : %LOCALAPPDATA%\Tamis-Signarama (Windows) ou
-// ~/.local/share/Tamis-Signarama ; modifiable avec TAMIS_DATA_DIR (par exemple un disque chiffré).
+// correspondance, documents validés. Exigence du brief : rien de sensible dans le dossier du projet,
+// que lisent les agents IA de développement. Par défaut : %LOCALAPPDATA%\Hackathon-Oreegami (Windows)
+// ou ~/.local/share/Hackathon-Oreegami ; modifiable avec OREEGAMI_DATA_DIR (par exemple un disque chiffré).
+
+const FOLDER = "Hackathon-Oreegami";
+const OLD_FOLDER = "Tamis-Signarama"; // nom des premières versions, déplacé automatiquement
+
+function moveDir(from: string, to: string) {
+  try {
+    renameSync(from, to);
+  } catch {
+    // Autre disque : copie puis suppression de l'original.
+    cpSync(from, to, { recursive: true });
+    rmSync(from, { recursive: true, force: true });
+  }
+}
 
 export function dataDir() {
-  const custom = process.env["TAMIS_DATA_DIR"];
-  const dir = custom
-    ? resolve(custom)
-    : join(process.env["LOCALAPPDATA"] ?? join(homedir(), ".local", "share"), "Tamis-Signarama");
+  const custom = process.env["OREEGAMI_DATA_DIR"] ?? process.env["TAMIS_DATA_DIR"];
+  const base = process.env["LOCALAPPDATA"] ?? join(homedir(), ".local", "share");
+  const dir = custom ? resolve(custom) : join(base, FOLDER);
   assertOutsideProject(dir);
+  const old = join(base, OLD_FOLDER);
+  if (!custom && !existsSync(dir) && existsSync(old)) {
+    moveDir(old, dir);
+    console.warn(`Dossier des données renommé : ${dir}`);
+  }
   mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -23,7 +40,7 @@ export function assertOutsideProject(path: string) {
   const target = resolve(path).toLowerCase();
   if (target === project || target.startsWith(`${project}\\`) || target.startsWith(`${project}/`)) {
     throw new Error(
-      `Données sensibles refusées dans le dossier du projet (${path}). Choisissez un dossier extérieur avec TAMIS_DATA_DIR.`,
+      `Données sensibles refusées dans le dossier du projet (${path}). Choisissez un dossier extérieur avec OREEGAMI_DATA_DIR.`,
     );
   }
 }
@@ -33,12 +50,6 @@ export function assertOutsideProject(path: string) {
 export function migrateLegacyDatabase(target: string) {
   const legacy = resolve(".data", "pglite");
   if (!existsSync(legacy) || existsSync(target)) return;
-  try {
-    renameSync(legacy, target);
-  } catch {
-    // Autre disque : copie puis suppression de l'ancienne base.
-    cpSync(legacy, target, { recursive: true });
-    rmSync(legacy, { recursive: true, force: true });
-  }
+  moveDir(legacy, target);
   console.warn(`Base de développement déplacée hors du projet : ${target}`);
 }

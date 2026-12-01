@@ -285,6 +285,15 @@ function cleanValue(kind: Kind, raw: string) {
   return v;
 }
 
+// Valeur laissée en clair : égale à un terme décoché par l'utilisatrice, ou contenant le nom de
+// l'agence (DEFAULT_KEEP). Surtout pas « contient un terme décoché » : décocher « Montpellier »
+// laisserait sinon en clair « 15 rue Saint-Guilhem, 34000 Montpellier ».
+const brand = DEFAULT_KEEP.map(normalize);
+function isKept(value: string, kept: string[]) {
+  const v = normalize(value);
+  return kept.includes(v) || brand.some((b) => v.includes(b));
+}
+
 function collect(text: string, keep: string[]): Span[] {
   const spans: Span[] = [];
   const kept = keep.map(normalize);
@@ -298,7 +307,7 @@ function collect(text: string, keep: string[]): Span[] {
       const value = cleanValue(rule.kind, raw);
       // « La Salariée », « le Président » : uniquement des mots génériques, pas un nom.
       if (value.length < 2 || normalize(value).split(" ").every((w) => NOT_A_NAME.has(w))) continue;
-      if (kept.some((k) => normalize(value).includes(k))) continue;
+      if (isKept(value, kept)) continue;
       const start = idx[0] + Math.max(0, raw.indexOf(value));
       if (rule.check && !rule.check(value, text, start)) continue;
       spans.push({ start, end: start + value.length, kind: rule.kind, value, priority: rule.priority ?? 1 });
