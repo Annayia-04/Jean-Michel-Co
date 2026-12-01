@@ -5,7 +5,8 @@ import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { sasForget, sasPreview, sasReceive, sasRestore, sasValidate } from "@/functions/sas";
+import { sasForget, sasLabelValues, sasPreview, sasReceive, sasRestore, sasValidate } from "@/functions/sas";
+import { BLANK, docxBlob, fillDocument, placeholdersOf, remainingMarkers } from "@/lib/word-export";
 import { CV_ACCEPT, CV_FORMATS_LABEL, MAX_FILE_MB } from "@/lib/candidate-types";
 import type { Kind } from "@/lib/pseudonymize";
 import {
@@ -37,7 +38,14 @@ export const Route = createFileRoute("/sas")({
   component: SasPage,
 });
 
-type Step = "depot" | "relecture" | "demande" | "restitution";
+type Step = "depot" | "relecture" | "demande" | "restitution" | "document";
+type LabelValue = { label: string; kind: Kind; value: string };
+
+// Demandes qui produisent un nouveau document à compléter puis exporter en Word.
+const NEW_DOCUMENT_PROMPTS: Record<string, string> = {
+  avenant_cdi: "Avenant au contrat de travail",
+  dupliquer_contrat: "Contrat de travail",
+};
 type Restored = { restored: string; replaced: number; unknown: string[]; alreadyClear: number };
 
 const STEPS: { id: Step; label: string }[] = [
@@ -79,6 +87,11 @@ function SasPage() {
   const [answer, setAnswer] = useState("");
   const [restored, setRestored] = useState<Restored | null>(null);
   const [taskSeconds, setTaskSeconds] = useState(0);
+  const [labelValues, setLabelValues] = useState<LabelValue[]>([]);
+  const [labelEdits, setLabelEdits] = useState<Record<string, string>>({});
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [docTitle, setDocTitle] = useState("");
+  const { orgName } = Route.useRouteContext();
   const reviewHeading = useRef<HTMLHeadingElement>(null);
 
   // Chronomètre de la relecture (objectif : moins de 2 minutes).
@@ -204,6 +217,41 @@ function SasPage() {
     }
   }
 
+  // Nouveau document : valeur actuelle de chaque étiquette (modifiable) et champs à compléter.
+  async function prepareDocument() {
+    setBusy(true);
+    try {
+      const values = await sasLabelValues({ data: { text: answer } });
+      setLabelValues(values);
+      setLabelEdits(Object.fromEntries(values.map((v) => [v.label, v.value])));
+      setFields(Object.fromEntries(placeholdersOf(answer).map((p) => [p, ""])));
+      setDocTitle(NEW_DOCUMENT_PROMPTS[promptId] ?? "Document");
+      setStep("document");
+    } catch (e) {
+      toast.error(errorText(e, "Préparation impossible."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const finalText = useMemo(() => fillDocument(answer, labelEdits, fields), [answer, labelEdits, fields]);
+  const missingFields = Object.values(fields).filter((v) => !v.trim()).length;
+
+  async function downloadWord() {
+    const left = remainingMarkers(finalText);
+    if (left.labels.length) {
+      toast.error(`Étiquettes inconnues encore présentes : ${left.labels.join(", ")}. Corrigez la réponse.`);
+      return;
+    }
+    const blob = await docxBlob(finalText, { title: docTitle || "Document", organisation: orgName });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(docTitle || "Document").replace(/[\\/:*?"<>|]/g, "-")}.docx`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast.success("Document Word téléchargé.");
+  }
+
   function download() {
     if (!restored) return;
     const blob = new Blob([restored.restored], { type: "text/plain;charset=utf-8" });
@@ -216,7 +264,8 @@ function SasPage() {
 
   const elapsed = Math.max(0, Math.round((now - reviewStart) / 1000));
   const suspects = (preview?.suspects ?? []).filter((s) => !dismissed.includes(s));
-  const stepIndex = STEPS.findIndex((s) => s.id === step);
+  const stepIndex = step === "document" ? 3 : STEPS.findIndex((s) => s.id === step);
+  const offerDocument = promptId in NEW_DOCUMENT_PROMPTS || placeholdersOf(answer).length > 0;
 
   return (
     <AppShell>
@@ -490,6 +539,17 @@ function SasPage() {
           <p className="mt-2 text-xs text-muted-foreground">
             Ce texte contient de nouveau des données confidentielles : ne le recollez pas dans une IA.
           </p>
+          {offerDocument && (
+            <div className="mt-6 rounded-md border border-primary/40 bg-primary/5 p-4">
+              <p className="text-sm">
+                Cette réponse est un nouveau document. Vérifiez chaque donnée, complétez les champs manquants, puis
+                téléchargez-le en Word.
+              </p>
+              <Button className="mt-3" disabled={busy} onClick={() => void prepareDocument()}>
+                Compléter et exporter en Word
+              </Button>
+            </div>
+          )}
           <div className="mt-4 flex flex-wrap gap-3">
             <Button
               onClick={() => {
@@ -510,6 +570,84 @@ function SasPage() {
               Autre demande sur ce document
             </Button>
             <Button variant="ghost" onClick={reset}>Nouveau document</Button>
+          </div>
+        </section>
+      )}
+
+      {step === "document" && (
+        <section aria-labelledby="document-title" className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+          <div className="rounded-lg border border-border bg-card p-6">
+            <h2 id="document-title" className="font-display text-2xl font-semibold">Compléter le document</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Les données ci-dessous viennent de votre document d'origine. Gardez-les ou remplacez-les (par exemple
+              pour un nouveau salarié). Rien de tout cela n'est envoyé à l'IA.
+            </p>
+
+            <label className="mt-4 block text-sm font-medium" htmlFor="doc-title">Titre du document</label>
+            <Input id="doc-title" value={docTitle} onChange={(e) => setDocTitle(e.target.value)} className="mt-1" />
+
+            {Object.keys(fields).length > 0 && (
+              <fieldset className="mt-6">
+                <legend className="text-sm font-semibold">
+                  À compléter{missingFields > 0 ? ` (${missingFields} restant${missingFields > 1 ? "s" : ""})` : ""}
+                </legend>
+                {Object.keys(fields).map((desc, i) => (
+                  <div key={desc} className="mt-3">
+                    <label className="block text-sm" htmlFor={`field-${i}`}>{desc}</label>
+                    <Input
+                      id={`field-${i}`}
+                      value={fields[desc] ?? ""}
+                      onChange={(e) => setFields({ ...fields, [desc]: e.target.value })}
+                      placeholder={`Laissé vide : ${BLANK} à remplir à la main`}
+                      className="mt-1"
+                    />
+                  </div>
+                ))}
+              </fieldset>
+            )}
+
+            {labelValues.length > 0 && (
+              <fieldset className="mt-6">
+                <legend className="text-sm font-semibold">Données reprises du document d'origine</legend>
+                {KIND_ORDER.filter((k) => labelValues.some((v) => v.kind === k)).map((kind) => (
+                  <div key={kind} className="mt-3">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{KIND_LABELS[kind]}</p>
+                    {labelValues
+                      .filter((v) => v.kind === kind)
+                      .map((v) => (
+                        <div key={v.label} className="mt-1 flex items-center gap-2">
+                          <label className="w-40 shrink-0 font-mono text-xs text-muted-foreground" htmlFor={`label-${v.label}`}>
+                            [{v.label}]
+                          </label>
+                          <Input
+                            id={`label-${v.label}`}
+                            value={labelEdits[v.label] ?? ""}
+                            onChange={(e) => setLabelEdits({ ...labelEdits, [v.label]: e.target.value })}
+                          />
+                          {labelEdits[v.label] !== v.value && (
+                            <span className="text-xs text-primary" aria-label="Modifié">modifié</span>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                ))}
+              </fieldset>
+            )}
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Button onClick={() => void downloadWord()}>Télécharger le Word</Button>
+              <Button variant="ghost" onClick={() => setStep("restitution")}>Retour</Button>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Les propriétés du fichier Word ne contiennent aucun nom de personne (auteur : {orgName}).
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-border bg-card p-6">
+            <h3 className="font-display text-lg font-semibold">Aperçu</h3>
+            <div className="mt-3 max-h-[40rem] overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background p-4 text-sm">
+              {finalText}
+            </div>
           </div>
         </section>
       )}

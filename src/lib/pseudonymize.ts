@@ -340,7 +340,9 @@ function findEntry(table: Table, kind: Kind, value: string) {
   return table.entries.find((e) => e.kind === kind && [e.value, ...e.variants].some((v) => keyOf(kind, v) === k));
 }
 
-function getOrCreate(table: Table, kind: Kind, value: string): Entry {
+function getOrCreate(table: Table, kind: Kind, raw: string): Entry {
+  // Valeur rangée sur une seule ligne (une adresse coupée par un retour à la ligne dans le PDF).
+  const value = raw.replace(/\s+/g, " ").trim();
   const found = findEntry(table, kind, value);
   if (found) {
     if (!found.variants.includes(value) && found.value !== value) found.variants.push(value);

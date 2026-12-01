@@ -177,6 +177,21 @@ export function forgetDocument(id: string) {
   pending.delete(id);
 }
 
+// Nouveau document (avenant, contrat pour un autre salarié) : valeur actuelle de chaque étiquette
+// présente dans la réponse, pour que l'utilisatrice la garde ou la remplace avant l'export Word.
+// Ces valeurs ne vont qu'au navigateur local, jamais vers l'IA.
+export async function labelValues(text: string) {
+  const table = await loadTable();
+  const found = [...new Set(text.match(/(?<=\[\s*)[A-Za-z_]+_\d+(?:_NOM)?(?=\s*\])/g) ?? [])];
+  return found.flatMap((raw) => {
+    const label = raw.toUpperCase();
+    const base = label.replace(/_NOM$/, "");
+    const entry = table.entries.find((e) => e.label === base);
+    if (!entry) return [];
+    return [{ label, kind: entry.kind, value: label.endsWith("_NOM") ? (entry.surname ?? entry.value) : entry.value }];
+  });
+}
+
 // Restauration de la réponse de l'IA : étiquettes reconnues remplacées, inconnues signalées.
 export async function restoreAnswer(text: string) {
   const table = await loadTable();

@@ -5,6 +5,7 @@ import { KINDS } from "@/lib/pseudonymize";
 import { DOC_TYPES } from "@/lib/sas";
 import {
   forgetDocument,
+  labelValues,
   previewDocument,
   receiveDocument,
   restoreAnswer,
@@ -51,6 +52,11 @@ export const sasForget = createServerFn({ method: "POST" })
     forgetDocument(data.id);
     return { ok: true };
   });
+
+export const sasLabelValues = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ text: z.string().min(1).max(200_000) }))
+  .handler(({ data }) => labelValues(data.text));
 
 export const sasRestore = createServerFn({ method: "POST" })
   .middleware([requireUser])
