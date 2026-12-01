@@ -190,6 +190,15 @@ function DocumentsPage() {
                       >
                         Réponses de l'IA ({d.answers})
                       </Button>
+                      {(d.docType === "contrat_travail" || d.docType === "avenant") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void navigate({ to: "/contrats/modele", search: { document: d.id } })}
+                        >
+                          Créer un modèle
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         disabled={busyId === d.id}

@@ -135,6 +135,18 @@ export const sasAnswers = pgTable(
   (t) => [index("sas_answers_document_idx").on(t.documentId)],
 );
 
+// Modèles de contrat, créés dans l'outil à partir d'un contrat stocké : les données propres à
+// l'ancien salarié deviennent des champs {{…}} à remplir, celles de l'employeur restent des
+// étiquettes [ENTREPRISE_1] remises à la génération à partir de la table locale.
+export const contractTemplates = pgTable("contract_templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  body: text("body").notNull(),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+});
+
 // Historique : parcours de chaque candidat et journal des actions (qui a fait quoi, quand).
 // Les événements d'un candidat sont supprimés avec son CV (24 mois) ; les autres ne contiennent
 // que des codes (CAND-012) et des libellés, jamais de nom de candidat.

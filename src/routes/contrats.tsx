@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
 import { ActionCards } from "@/components/ActionCards";
 import { AppShell } from "@/components/AppShell";
 
@@ -17,6 +18,22 @@ function ContratsPage() {
         Déposez un contrat existant : les noms, adresses, numéros et l'employeur sont remplacés par des étiquettes
         avant l'envoi à l'IA, puis restaurés dans sa réponse.
       </p>
+      <section className="mt-8 rounded-lg border border-primary/40 bg-primary/5 p-6">
+        <h2 className="font-display text-2xl font-semibold">Modèles de contrat</h2>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+          Générez un nouveau contrat en remplissant un formulaire, à partir d'un modèle fabriqué une fois pour toutes
+          depuis un contrat existant (ses données de salarié sont retirées). Aucune IA ni copie de l'ancien contrat.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Button asChild>
+            <Link to="/contrats/nouveau">Nouveau contrat depuis un modèle</Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to="/documents" search={{ dossier: "contrat_travail" }}>Créer un modèle depuis un contrat stocké</Link>
+          </Button>
+        </div>
+      </section>
+      <h2 className="mt-10 font-display text-2xl font-semibold">Avec l'IA</h2>
       <ActionCards
         actions={[
           {
