@@ -14,6 +14,7 @@
     "corpus": "node scripts/corpus/generer.mjs",
     "test:anonymisation": "tsx scripts/tester-anonymisation.ts",
     "test:pseudonymisation": "tsx scripts/tester-pseudonymisation.ts",
+    "test:types": "tsx scripts/tester-types.ts",
     "reinitialiser-mot-de-passe": "tsx scripts/reinitialiser-mot-de-passe.ts"
   },
   "overrides": {
