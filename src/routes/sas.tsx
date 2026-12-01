@@ -505,6 +505,15 @@ function SasPage() {
               ))}
             </select>
 
+            {preview.duplicate && (
+              <p role="status" className="mt-4 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900">
+                Attention : {preview.duplicate.count > 1 ? `${preview.duplicate.count} documents portent` : "un document porte"} déjà
+                ce nom dans « Documents » (le plus récent enregistré le{" "}
+                {new Date(preview.duplicate.lastAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}).
+                Valider en créera un exemplaire de plus. S'il s'agit du même document, abandonnez et utilisez celui
+                déjà enregistré.
+              </p>
+            )}
             {preview.ocr && (
               <p className="mt-4 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900">
                 Document scanné : son texte a été lu par reconnaissance de caractères, sur cet ordinateur. Une lettre

@@ -97,6 +97,8 @@ export type SasPreview = {
   // Texte lu par reconnaissance de caractères (scan, photo) : relecture plus attentive.
   ocr: boolean;
   truncated: boolean;
+  // Document du même nom déjà présent dans « Documents » (avertissement, pas un blocage).
+  duplicate: { count: number; lastAt: string } | null;
 };
 
 // Formats acceptés par le Sas : ceux des CV, plus les photos (lues par OCR).

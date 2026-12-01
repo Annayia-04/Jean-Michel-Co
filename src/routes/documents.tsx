@@ -4,7 +4,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
-import { sasListStored, sasMoveStored, sasTrashStored } from "@/functions/sas";
+import { SimpleMarkdown } from "@/components/SimpleMarkdown";
+import { sasAnswers, sasListStored, sasMoveStored, sasTrashStored } from "@/functions/sas";
 import { DOC_TYPES, FOLDER_LABELS, type DocType } from "@/lib/sas";
 
 // Explorateur des documents stockés depuis le Sas : un dossier par type de document détecté
@@ -33,6 +34,23 @@ function DocumentsPage() {
   const router = useRouter();
   const navigate = useNavigate();
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Réponses de l'IA conservées avec un document (vrais noms remis à l'affichage, en local).
+  const [answersFor, setAnswersFor] = useState<{
+    id: string;
+    items: { id: string; request: string; answer: string; createdAt: string; author: string | null }[];
+  } | null>(null);
+
+  async function toggleAnswers(id: string) {
+    if (answersFor?.id === id) {
+      setAnswersFor(null);
+      return;
+    }
+    try {
+      setAnswersFor({ id, items: await sasAnswers({ data: { documentId: id } }) });
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : "Réponses illisibles.");
+    }
+  }
 
   const count = (type: DocType) => docs.filter((d) => d.docType === type).length;
   const shown = dossier ? docs.filter((d) => d.docType === dossier) : docs;
@@ -130,77 +148,85 @@ function DocumentsPage() {
               , « Stocker seulement » range un document ici.
             </p>
           ) : (
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
-                <tr className="border-b border-border">
-                  <th scope="col" className="px-4 py-2 font-medium">Nom</th>
-                  {!dossier && <th scope="col" className="px-2 py-2 font-medium">Dossier</th>}
-                  <th scope="col" className="px-2 py-2 font-medium">Stocké le</th>
-                  <th scope="col" className="px-2 py-2 font-medium">Par</th>
-                  <th scope="col" className="px-4 py-2 font-medium">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {shown.map((d) => {
-                  const Icon = isImage(d.fileName) ? FileImage : FileText;
-                  return (
-                    <tr key={d.id} className="hover:bg-secondary/50">
-                      <td className="max-w-0 px-4 py-2">
-                        <a
-                          href={`/api/sas-document/${d.id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex items-center gap-2 hover:text-primary hover:underline"
-                          title={d.fileName}
-                        >
-                          <Icon aria-hidden className="size-4 shrink-0 text-primary" />
-                          <span className="truncate">{d.fileName}</span>
-                        </a>
-                      </td>
-                      {!dossier && <td className="px-2 py-2 text-muted-foreground">{FOLDER_LABELS[d.docType]}</td>}
-                      <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
+            <ul className="divide-y divide-border text-sm">
+              {shown.map((d) => {
+                const Icon = isImage(d.fileName) ? FileImage : FileText;
+                const open = answersFor?.id === d.id;
+                return (
+                  <li key={d.id} className="px-4 py-3 hover:bg-secondary/40">
+                    <a
+                      href={`/api/sas-document/${d.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-start gap-2 font-medium hover:text-primary hover:underline"
+                    >
+                      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+                      <span className="break-all">{d.fileName}</span>
+                    </a>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2 pl-6">
+                      <p className="flex-1 text-xs text-muted-foreground">
+                        {!dossier && `${FOLDER_LABELS[d.docType]} · `}
                         {new Date(d.createdAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
-                      </td>
-                      <td className="px-2 py-2 text-muted-foreground">{d.author ?? ""}</td>
-                      <td className="px-4 py-2">
-                        <div className="flex flex-wrap justify-end gap-2">
-                          <label className="sr-only" htmlFor={`move-${d.id}`}>Déplacer {d.fileName} vers</label>
-                          <select
-                            id={`move-${d.id}`}
-                            value={d.docType}
-                            disabled={busyId === d.id}
-                            onChange={(e) => void move(d.id, e.target.value as DocType)}
-                            className="h-8 rounded-md border border-input bg-transparent px-2 text-xs"
-                          >
-                            {FOLDERS.map((t) => (
-                              <option key={t} value={t}>{FOLDER_LABELS[t]}</option>
-                            ))}
-                          </select>
-                          <Button
-                            size="sm"
-                            disabled={busyId === d.id}
-                            onClick={() => void navigate({ to: "/sas", search: { stocke: d.id } })}
-                          >
-                            Demander à l'IA
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={busyId === d.id}
-                            onClick={() => void trash(d.id, d.fileName)}
-                            aria-label={`Mettre ${d.fileName} à la corbeille`}
-                          >
-                            Supprimer
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        {d.author ? ` · ${d.author}` : ""}
+                      </p>
+                      <label className="sr-only" htmlFor={`move-${d.id}`}>Déplacer {d.fileName} vers</label>
+                      <select
+                        id={`move-${d.id}`}
+                        value={d.docType}
+                        disabled={busyId === d.id}
+                        onChange={(e) => void move(d.id, e.target.value as DocType)}
+                        className="h-8 rounded-md border border-input bg-transparent px-2 text-xs"
+                      >
+                        {FOLDERS.map((t) => (
+                          <option key={t} value={t}>{FOLDER_LABELS[t]}</option>
+                        ))}
+                      </select>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={d.answers === 0}
+                        aria-expanded={open}
+                        onClick={() => void toggleAnswers(d.id)}
+                      >
+                        Réponses de l'IA ({d.answers})
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={busyId === d.id}
+                        onClick={() => void navigate({ to: "/sas", search: { stocke: d.id } })}
+                      >
+                        Demander à l'IA
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busyId === d.id}
+                        onClick={() => void trash(d.id, d.fileName)}
+                        aria-label={`Mettre ${d.fileName} à la corbeille`}
+                      >
+                        Supprimer
+                      </Button>
+                    </div>
+                    {open && answersFor && (
+                      <div className="mt-3 ml-6 flex flex-col gap-3">
+                        {answersFor.items.map((a) => (
+                          <article key={a.id} className="rounded-md border border-border bg-background p-3">
+                            <p className="text-xs text-muted-foreground">
+                              {new Date(a.createdAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
+                              {a.author ? ` · ${a.author}` : ""}
+                            </p>
+                            {a.request && <p className="mt-1 text-xs italic text-muted-foreground">Demande : {a.request}</p>}
+                            <div className="mt-2 max-h-96 overflow-auto">
+                              <SimpleMarkdown text={a.answer} />
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </section>
       </div>

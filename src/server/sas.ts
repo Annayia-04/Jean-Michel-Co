@@ -43,6 +43,7 @@ type Pending = {
   createdAt: number;
   ocr: boolean;
   truncated: boolean;
+  duplicate: { count: number; lastAt: string } | null;
 };
 
 const TTL_MS = 2 * 3_600_000;
@@ -136,7 +137,18 @@ function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoic
     leaks: res.leaks,
     ocr: p.ocr,
     truncated: p.truncated,
+    duplicate: p.duplicate,
   };
+}
+
+// Document du même nom déjà enregistré (hors corbeille) : nombre et date du plus récent.
+async function findSameName(fileName: string) {
+  const db = await getDb();
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int`, lastAt: sql<string | null>`max(${sasDocuments.createdAt})::text` })
+    .from(sasDocuments)
+    .where(and(eq(sasDocuments.fileName, fileName), isNull(sasDocuments.deletedAt)));
+  return row && row.count > 0 && row.lastAt ? { count: row.count, lastAt: new Date(row.lastAt).toISOString() } : null;
 }
 
 export async function receiveDocument(fileName: string, bytes: Uint8Array) {
@@ -165,6 +177,7 @@ export async function receiveDocument(fileName: string, bytes: Uint8Array) {
     createdAt: Date.now(),
     ocr: doc.ocr,
     truncated: doc.truncated ?? false,
+    duplicate: await findSameName(fileName),
   };
   sweep();
   pending.set(id, p);
