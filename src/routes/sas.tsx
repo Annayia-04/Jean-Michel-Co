@@ -6,8 +6,11 @@ import { SimpleMarkdown } from "@/components/SimpleMarkdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { listCampaigns } from "@/functions/campaigns";
 import {
+  sasAddToCampaign,
   sasAsk,
+  sasCampaignBrief,
   sasForget,
   sasLabelValues,
   sasListStored,
@@ -31,6 +34,7 @@ import {
   SAS_ACCEPT,
   SAS_FORMATS_LABEL,
   buildClaudeMessage,
+  cvRequestFor,
   type DocType,
   type SasPreview,
 } from "@/lib/sas";
@@ -54,7 +58,12 @@ export const Route = createFileRoute("/sas")({
       { name: "description", content: "Sas : utilisez l'IA sur vos documents sans exposer les noms de personnes ou d'entreprises." },
     ],
   }),
-  loader: () => sasListStored(),
+  loader: async () => {
+    const [stored, all] = await Promise.all([sasListStored(), listCampaigns()]);
+    // Campagnes en cours, pour traiter un CV selon le poste.
+    const campaigns = all.filter((c) => c.status !== "Clôturée").map((c) => ({ id: c.id, title: c.title, location: c.location }));
+    return { stored, campaigns };
+  },
   component: SasPage,
 });
 
@@ -136,7 +145,8 @@ function SasPage() {
   const [storedName, setStoredName] = useState<string | null>(null);
   // Document enregistré dans « Documents » (à la validation ou ouvert depuis l'explorateur).
   const [storedId, setStoredId] = useState<string | null>(null);
-  const stored = Route.useLoaderData();
+  const { stored, campaigns } = Route.useLoaderData();
+  const [campaignId, setCampaignId] = useState("");
   const router = useRouter();
 
   // Ouvert depuis l'explorateur « Documents » : le document stocké passe directement à la demande.
@@ -261,6 +271,37 @@ function SasPage() {
       "Copié : collez-le dans Claude, puis revenez coller sa réponse ici.",
     );
   }
+
+  // CV : la demande reprend l'intitulé et les critères de la campagne choisie.
+  async function applyCampaign(id: string) {
+    setCampaignId(id);
+    if (!id) return;
+    try {
+      const { brief } = await sasCampaignBrief({ data: { campaignId: id } });
+      setPromptId("comparer_cv");
+      setRequest(cvRequestFor(brief));
+    } catch (e) {
+      toast.error(errorText(e, "Campagne illisible."));
+    }
+  }
+
+  async function addToCampaign() {
+    if (!storedId || !campaignId) return;
+    setBusy(true);
+    try {
+      await sasAddToCampaign({ data: { documentId: storedId, campaignId } });
+      toast.success("CV ajouté à la campagne : il attend sa relecture dans RH › Réception des CV.");
+    } catch (e) {
+      toast.error(errorText(e, "Ajout à la campagne impossible."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Arrivée à l'étape de demande avec un CV : première campagne en cours proposée.
+  useEffect(() => {
+    if (step === "demande" && docType === "cv" && !campaignId && campaigns[0]) void applyCampaign(campaigns[0].id);
+  }, [step, docType, campaignId, campaigns]);
 
   // Envoi direct à l'IA (clé OpenAI des Paramètres) : la réponse revient avec les vrais noms.
   async function askNow() {
@@ -690,6 +731,36 @@ function SasPage() {
               <option key={p.id} value={p.id}>{p.label}</option>
             ))}
           </select>
+          {docType === "cv" && (
+            <div className="mt-4 rounded-md border border-border p-3">
+              <label className="block text-sm font-medium" htmlFor="campaign">Campagne de recrutement</label>
+              {campaigns.length === 0 ? (
+                <p className="mt-1 text-sm text-muted-foreground">Aucune campagne en cours dans l'espace RH.</p>
+              ) : (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <select
+                    id="campaign"
+                    value={campaignId}
+                    onChange={(e) => void applyCampaign(e.target.value)}
+                    className="h-9 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 text-sm shadow-sm"
+                  >
+                    {campaigns.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                        {c.location ? ` (${c.location})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <Button variant="outline" size="sm" disabled={busy || !storedId || !campaignId} onClick={() => void addToCampaign()}>
+                    Ajouter ce CV à la campagne
+                  </Button>
+                </div>
+              )}
+              <p className="mt-1 text-xs text-muted-foreground">
+                La demande reprend l'intitulé et les critères de la campagne. « Ajouter » fait entrer le CV dans l'espace RH, où il sera analysé avec les autres.
+              </p>
+            </div>
+          )}
           <label className="mt-4 block text-sm font-medium" htmlFor="request">Votre demande (modifiable)</label>
           <Textarea id="request" rows={5} value={request} onChange={(e) => setRequest(e.target.value)} className="mt-1" />
           <div className="mt-4 flex flex-wrap items-center gap-3">

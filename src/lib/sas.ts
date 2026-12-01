@@ -268,6 +268,11 @@ export const PROMPTS = [
   { id: "libre", label: "Demande libre", types: Object.keys(DOC_TYPES), text: "" },
 ] as const satisfies readonly { id: string; label: string; types: readonly string[]; text: string }[];
 
+// Demande d'évaluation d'un CV au regard d'une campagne de l'espace RH.
+export function cvRequestFor(brief: string) {
+  return `Évalue ce CV au regard du poste suivant, pour Signarama Montpellier :\n${brief}\n\nDonne : points forts, points à vérifier en entretien, critères remplis ou non, et une note sur 10. Ne tiens compte ni de l'âge, ni du sexe, ni de l'origine, ni de la situation familiale, ni du lieu de résidence.`;
+}
+
 export const LABEL_RULE =
   "Important : ce document a été pseudonymisé. Les étiquettes entre crochets ([PERSONNE_1], [ENTREPRISE_2], [SIRET_1]…) remplacent des données confidentielles. Reprends-les exactement telles quelles dans ta réponse, sans les modifier ni chercher à deviner ce qu'elles cachent.";
 

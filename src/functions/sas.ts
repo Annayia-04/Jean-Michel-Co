@@ -4,7 +4,9 @@ import { MAX_FILE_MB } from "@/lib/candidate-types";
 import { KINDS } from "@/lib/pseudonymize";
 import { DOC_TYPES } from "@/lib/sas";
 import {
+  addStoredToCampaign,
   askAi,
+  campaignBrief,
   forgetDocument,
   labelValues,
   listAnswers,
@@ -85,6 +87,16 @@ export const sasStoredForAi = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().uuid() }))
   .handler(({ data }) => storedForAi(data.id));
+
+export const sasCampaignBrief = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ campaignId: z.string().min(1).max(200) }))
+  .handler(({ data }) => campaignBrief(data.campaignId));
+
+export const sasAddToCampaign = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ documentId: z.string().uuid(), campaignId: z.string().min(1).max(200) }))
+  .handler(({ data, context }) => addStoredToCampaign(data.documentId, data.campaignId, context.user.id));
 
 export const sasMoveStored = createServerFn({ method: "POST" })
   .middleware([requireUser])

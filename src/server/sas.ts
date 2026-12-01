@@ -21,7 +21,7 @@ import {
 } from "../lib/sas";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "./db/client";
-import { sasAnswers, sasDocuments, user } from "./db/schema";
+import { campaigns, criteria, sasAnswers, sasDocuments, user } from "./db/schema";
 import { openAiErrorMessage } from "./openai-errors";
 import { purgeExpired } from "./purge";
 import { getOpenAiConfig } from "./settings";
@@ -290,6 +290,48 @@ export async function storedForAi(id: string) {
     .where(and(eq(sasDocuments.id, id), isNull(sasDocuments.deletedAt)));
   if (!row) throw new Error("Document introuvable (ou dans la corbeille).");
   return { ...row, docType: isDocType(row.docType) ? row.docType : ("autre" as DocType) };
+}
+
+// CV traité selon une campagne de l'espace RH : description du poste à partir de la campagne
+// (intitulé, critères actifs, axes de notation), pour construire la demande à l'IA.
+export async function campaignBrief(campaignId: string) {
+  const db = await getDb();
+  const [c] = await db
+    .select({ title: campaigns.title, team: campaigns.team, location: campaigns.location, scoreAxes: campaigns.scoreAxes })
+    .from(campaigns)
+    .where(and(eq(campaigns.id, campaignId), isNull(campaigns.deletedAt)));
+  if (!c) throw new Error("Campagne introuvable.");
+  const list = await db
+    .select({ label: criteria.label, value: criteria.value, eliminatory: criteria.eliminatory })
+    .from(criteria)
+    .where(and(eq(criteria.campaignId, campaignId), eq(criteria.enabled, true)))
+    .orderBy(asc(criteria.position));
+  const lines = [
+    `Poste : ${c.title}${c.team ? ` (${c.team})` : ""}${c.location ? `, ${c.location}` : ""}.`,
+    ...(list.length ? ["Critères :", ...list.map((x) => `- ${x.label} : ${x.value}${x.eliminatory ? " (éliminatoire)" : ""}`)] : []),
+    ...(c.scoreAxes.length ? ["Points à évaluer :", ...c.scoreAxes.map((a) => `- ${a.label} (${a.weight} %) : ${a.description}`)] : []),
+  ];
+  return { title: c.title, brief: lines.join("\n") };
+}
+
+// Ajout d'un CV stocké à une campagne de l'espace RH (il y arrive « à relire », comme un dépôt).
+export async function addStoredToCampaign(documentId: string, campaignId: string, userId: string) {
+  const db = await getDb();
+  const [doc] = await db
+    .select({ fileName: sasDocuments.fileName, fileData: sasDocuments.fileData })
+    .from(sasDocuments)
+    .where(and(eq(sasDocuments.id, documentId), isNull(sasDocuments.deletedAt)));
+  if (!doc) throw new Error("Document introuvable.");
+  const { ingestCv } = await import("./ingest");
+  const r = await ingestCv({
+    campaignId,
+    fileName: doc.fileName,
+    bytes: new Uint8Array(doc.fileData),
+    source: "Dépôt PDF",
+    actorId: userId,
+  });
+  if (!r.ok) throw new Error(r.message);
+  return { candidateId: r.candidateId ?? "", message: r.message };
 }
 
 // Classement corrigé à la main (document rangé dans le mauvais dossier).
