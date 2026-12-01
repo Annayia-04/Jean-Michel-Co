@@ -6,11 +6,12 @@ import { stageLabels, type CandidateStage } from "@/lib/pipeline";
 import { roleLabels } from "@/lib/user-schema";
 
 const nav = [
+  { to: "/", label: "Accueil", adminOnly: false },
   { to: "/sas", label: "Sas IA", adminOnly: false },
-  { to: "/", label: "Campagnes", adminOnly: false },
-  { to: "/import", label: "Réception des CV", adminOnly: false },
-  { to: "/historique", label: "Historique", adminOnly: false },
-  { to: "/corbeille", label: "Corbeille", adminOnly: false },
+  // Réception des CV, historique et corbeille sont des liens de la page RH.
+  { to: "/rh", label: "RH", adminOnly: false },
+  { to: "/contrats", label: "Contrats", adminOnly: false },
+  { to: "/devis", label: "Devis", adminOnly: false },
   { to: "/utilisateurs", label: "Utilisateurs", adminOnly: true },
   { to: "/parametres", label: "Paramètres", adminOnly: true },
 ] as const;

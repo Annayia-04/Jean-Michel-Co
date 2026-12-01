@@ -11,11 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ConnexionRouteImport } from './routes/connexion'
+import { Route as ContratsRouteImport } from './routes/contrats'
 import { Route as CorbeilleRouteImport } from './routes/corbeille'
+import { Route as DevisRouteImport } from './routes/devis'
 import { Route as HistoriqueRouteImport } from './routes/historique'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as MonCompteRouteImport } from './routes/mon-compte'
 import { Route as ParametresRouteImport } from './routes/parametres'
+import { Route as RhRouteImport } from './routes/rh'
 import { Route as SasRouteImport } from './routes/sas'
 import { Route as UtilisateursRouteImport } from './routes/utilisateurs'
 import { Route as CampagnesIdRouteImport } from './routes/campagnes.$id'
@@ -36,9 +39,19 @@ const ConnexionRoute = ConnexionRouteImport.update({
   path: '/connexion',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContratsRoute = ContratsRouteImport.update({
+  id: '/contrats',
+  path: '/contrats',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CorbeilleRoute = CorbeilleRouteImport.update({
   id: '/corbeille',
   path: '/corbeille',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevisRoute = DevisRouteImport.update({
+  id: '/devis',
+  path: '/devis',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoriqueRoute = HistoriqueRouteImport.update({
@@ -59,6 +72,11 @@ const MonCompteRoute = MonCompteRouteImport.update({
 const ParametresRoute = ParametresRouteImport.update({
   id: '/parametres',
   path: '/parametres',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RhRoute = RhRouteImport.update({
+  id: '/rh',
+  path: '/rh',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SasRoute = SasRouteImport.update({
@@ -110,11 +128,14 @@ const ApiExportCampagneIdRoute = ApiExportCampagneIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/connexion': typeof ConnexionRoute
+  '/contrats': typeof ContratsRoute
   '/corbeille': typeof CorbeilleRoute
+  '/devis': typeof DevisRoute
   '/historique': typeof HistoriqueRoute
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
   '/parametres': typeof ParametresRoute
+  '/rh': typeof RhRoute
   '/sas': typeof SasRoute
   '/utilisateurs': typeof UtilisateursRoute
   '/campagnes/$id': typeof CampagnesIdRoute
@@ -128,11 +149,14 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/connexion': typeof ConnexionRoute
+  '/contrats': typeof ContratsRoute
   '/corbeille': typeof CorbeilleRoute
+  '/devis': typeof DevisRoute
   '/historique': typeof HistoriqueRoute
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
   '/parametres': typeof ParametresRoute
+  '/rh': typeof RhRoute
   '/sas': typeof SasRoute
   '/utilisateurs': typeof UtilisateursRoute
   '/campagnes/$id': typeof CampagnesIdRoute
@@ -147,11 +171,14 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/connexion': typeof ConnexionRoute
+  '/contrats': typeof ContratsRoute
   '/corbeille': typeof CorbeilleRoute
+  '/devis': typeof DevisRoute
   '/historique': typeof HistoriqueRoute
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
   '/parametres': typeof ParametresRoute
+  '/rh': typeof RhRoute
   '/sas': typeof SasRoute
   '/utilisateurs': typeof UtilisateursRoute
   '/campagnes/$id': typeof CampagnesIdRoute
@@ -167,11 +194,14 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/connexion'
+    | '/contrats'
     | '/corbeille'
+    | '/devis'
     | '/historique'
     | '/import'
     | '/mon-compte'
     | '/parametres'
+    | '/rh'
     | '/sas'
     | '/utilisateurs'
     | '/campagnes/$id'
@@ -185,11 +215,14 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/connexion'
+    | '/contrats'
     | '/corbeille'
+    | '/devis'
     | '/historique'
     | '/import'
     | '/mon-compte'
     | '/parametres'
+    | '/rh'
     | '/sas'
     | '/utilisateurs'
     | '/campagnes/$id'
@@ -203,11 +236,14 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/connexion'
+    | '/contrats'
     | '/corbeille'
+    | '/devis'
     | '/historique'
     | '/import'
     | '/mon-compte'
     | '/parametres'
+    | '/rh'
     | '/sas'
     | '/utilisateurs'
     | '/campagnes/$id'
@@ -222,11 +258,14 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ConnexionRoute: typeof ConnexionRoute
+  ContratsRoute: typeof ContratsRoute
   CorbeilleRoute: typeof CorbeilleRoute
+  DevisRoute: typeof DevisRoute
   HistoriqueRoute: typeof HistoriqueRoute
   ImportRoute: typeof ImportRoute
   MonCompteRoute: typeof MonCompteRoute
   ParametresRoute: typeof ParametresRoute
+  RhRoute: typeof RhRoute
   SasRoute: typeof SasRoute
   UtilisateursRoute: typeof UtilisateursRoute
   CampagnesIdRoute: typeof CampagnesIdRoute
@@ -254,11 +293,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnexionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contrats': {
+      id: '/contrats'
+      path: '/contrats'
+      fullPath: '/contrats'
+      preLoaderRoute: typeof ContratsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/corbeille': {
       id: '/corbeille'
       path: '/corbeille'
       fullPath: '/corbeille'
       preLoaderRoute: typeof CorbeilleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/devis': {
+      id: '/devis'
+      path: '/devis'
+      fullPath: '/devis'
+      preLoaderRoute: typeof DevisRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/historique': {
@@ -287,6 +340,13 @@ declare module '@tanstack/react-router' {
       path: '/parametres'
       fullPath: '/parametres'
       preLoaderRoute: typeof ParametresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rh': {
+      id: '/rh'
+      path: '/rh'
+      fullPath: '/rh'
+      preLoaderRoute: typeof RhRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sas': {
@@ -358,11 +418,14 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ConnexionRoute: ConnexionRoute,
+  ContratsRoute: ContratsRoute,
   CorbeilleRoute: CorbeilleRoute,
+  DevisRoute: DevisRoute,
   HistoriqueRoute: HistoriqueRoute,
   ImportRoute: ImportRoute,
   MonCompteRoute: MonCompteRoute,
   ParametresRoute: ParametresRoute,
+  RhRoute: RhRoute,
   SasRoute: SasRoute,
   UtilisateursRoute: UtilisateursRoute,
   CampagnesIdRoute: CampagnesIdRoute,

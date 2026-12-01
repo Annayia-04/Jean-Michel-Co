@@ -19,7 +19,16 @@ import {
   type SasPreview,
 } from "@/lib/sas";
 
+// Réglage d'entrée facultatif (espaces Contrats et Devis) : type de document et demande choisie.
+type SasSearch = { type?: DocType; demande?: string };
+
 export const Route = createFileRoute("/sas")({
+  validateSearch: (search: Record<string, unknown>): SasSearch => ({
+    ...(typeof search["type"] === "string" && search["type"] in DOC_TYPES ? { type: search["type"] as DocType } : {}),
+    ...(typeof search["demande"] === "string" && PROMPTS.some((p) => p.id === search["demande"])
+      ? { demande: search["demande"] }
+      : {}),
+  }),
   head: () => ({
     meta: [
       { name: "description", content: "Sas : utilisez l'IA sur vos documents sans exposer les noms de personnes ou d'entreprises." },
@@ -49,6 +58,7 @@ function duration(seconds: number) {
 const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 function SasPage() {
+  const preset = Route.useSearch();
   const [step, setStep] = useState<Step>("depot");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -56,7 +66,7 @@ function SasPage() {
   const [keep, setKeep] = useState<string[]>([]);
   const [manual, setManual] = useState<{ kind: Kind; value: string }[]>([]);
   const [dismissed, setDismissed] = useState<string[]>([]);
-  const [docType, setDocType] = useState<DocType>("autre");
+  const [docType, setDocType] = useState<DocType>(preset.type ?? "autre");
   const [newTerm, setNewTerm] = useState("");
   const [newKind, setNewKind] = useState<Kind>("PERSONNE");
   const [reviewStart, setReviewStart] = useState(0);
@@ -64,7 +74,7 @@ function SasPage() {
   const [now, setNow] = useState(Date.now());
   const [reviewSeconds, setReviewSeconds] = useState(0);
   const [validatedText, setValidatedText] = useState("");
-  const [promptId, setPromptId] = useState<string>("resume");
+  const [promptId, setPromptId] = useState<string>(preset.demande ?? "resume");
   const [request, setRequest] = useState("");
   const [answer, setAnswer] = useState("");
   const [restored, setRestored] = useState<Restored | null>(null);
@@ -113,7 +123,8 @@ function SasPage() {
       form.set("file", file);
       const p = await sasReceive({ data: form });
       setPreview(p);
-      setDocType(p.docType);
+      // Ouvert depuis Contrats ou Devis : le type choisi l'emporte sur celui deviné.
+      setDocType(preset.type ?? p.docType);
       setKeep([]);
       setManual([]);
       setDismissed([]);

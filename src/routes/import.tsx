@@ -98,7 +98,7 @@ function ImportPage() {
           <h2 id="drop-title" className="font-display text-2xl font-semibold">Déposer des CV</h2>
           {open.length === 0 ? (
             <p className="mt-3 text-sm text-muted-foreground">
-              Aucune campagne ouverte. <Link to="/" className="text-primary hover:underline">Créez une campagne</Link> pour déposer des CV.
+              Aucune campagne ouverte. <Link to="/rh" className="text-primary hover:underline">Créez une campagne</Link> pour déposer des CV.
             </p>
           ) : (
             <>
