@@ -1,11 +1,23 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { sasForget, sasLabelValues, sasPreview, sasReceive, sasRestore, sasValidate } from "@/functions/sas";
+import {
+  sasAsk,
+  sasForget,
+  sasLabelValues,
+  sasListStored,
+  sasPreview,
+  sasReceive,
+  sasRestore,
+  sasStore,
+  sasStoredForAi,
+  sasTrashStored,
+  sasValidate,
+} from "@/functions/sas";
 import { BLANK, docxBlob, fillDocument, placeholdersOf, remainingMarkers } from "@/lib/word-export";
 import { MAX_FILE_MB } from "@/lib/candidate-types";
 import type { Kind } from "@/lib/pseudonymize";
@@ -23,7 +35,8 @@ import {
 } from "@/lib/sas";
 
 // Réglage d'entrée facultatif (espaces Contrats et Devis) : type de document et demande choisie.
-type SasSearch = { type?: DocType; demande?: string };
+// stocke : document stocké à ouvrir directement à l'étape « Demander à l'IA » (depuis l'explorateur).
+type SasSearch = { type?: DocType; demande?: string; stocke?: string };
 
 export const Route = createFileRoute("/sas")({
   validateSearch: (search: Record<string, unknown>): SasSearch => ({
@@ -31,12 +44,16 @@ export const Route = createFileRoute("/sas")({
     ...(typeof search["demande"] === "string" && PROMPTS.some((p) => p.id === search["demande"])
       ? { demande: search["demande"] }
       : {}),
+    ...(typeof search["stocke"] === "string" && /^[0-9a-f-]{36}$/i.test(search["stocke"])
+      ? { stocke: search["stocke"] }
+      : {}),
   }),
   head: () => ({
     meta: [
       { name: "description", content: "Sas : utilisez l'IA sur vos documents sans exposer les noms de personnes ou d'entreprises." },
     ],
   }),
+  loader: () => sasListStored(),
   component: SasPage,
 });
 
@@ -115,6 +132,14 @@ function SasPage() {
   const { orgName } = Route.useRouteContext();
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const previewTicket = useRef(0);
+  const [storedName, setStoredName] = useState<string | null>(null);
+  const stored = Route.useLoaderData();
+  const router = useRouter();
+
+  // Ouvert depuis l'explorateur « Documents » : le document stocké passe directement à la demande.
+  useEffect(() => {
+    if (preset.stocke) void openStored(preset.stocke);
+  }, [preset.stocke]);
 
   // Chronomètre de la relecture (objectif : moins de 2 minutes).
   useEffect(() => {
@@ -144,9 +169,11 @@ function SasPage() {
     setValidatedText("");
     setAnswer("");
     setRestored(null);
+    setStoredName(null);
   }
 
   async function receive(file: File | undefined) {
+    setStoredName(null);
     if (!file) return;
     if (file.size > MAX_FILE_MB * 1024 * 1024) {
       toast.error(`Fichier trop lourd (${MAX_FILE_MB} Mo maximum).`);
@@ -230,6 +257,71 @@ function SasPage() {
     );
   }
 
+  // Envoi direct à l'IA (clé OpenAI des Paramètres) : la réponse revient avec les vrais noms.
+  async function askNow() {
+    setBusy(true);
+    try {
+      const r = await sasAsk({ data: { labeledText: validatedText, request } });
+      setAnswer(r.answer);
+      setRestored({ restored: r.restored, replaced: r.replaced, unknown: r.unknown, alreadyClear: r.alreadyClear });
+      setTaskSeconds(Math.round((Date.now() - taskStart) / 1000));
+      setStep("restitution");
+    } catch (e) {
+      toast.error(errorText(e, "L'IA n'a pas pu répondre."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // « Stocker seulement » : le document relu est enregistré dans la base, sans envoi à l'IA.
+  async function storeOnly() {
+    if (!preview) return;
+    setBusy(true);
+    try {
+      await sasStore({ data: { id: preview.id, keep, manual, docType } });
+      toast.success("Document stocké. Retrouvez-le dans « Documents stockés ».");
+      setStep("depot");
+      setPreview(null);
+      await router.invalidate();
+    } catch (e) {
+      toast.error(errorText(e, "Stockage impossible."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Document stocké : nouvelle demande à l'IA à partir de sa version étiquetée, sans nouveau dépôt.
+  async function openStored(id: string) {
+    setBusy(true);
+    try {
+      const doc = await sasStoredForAi({ data: { id } });
+      setPreview(null);
+      setStoredName(doc.fileName);
+      setValidatedText(doc.labeledText);
+      setDocType(doc.docType);
+      setAnswer("");
+      setRestored(null);
+      setReviewSeconds(0);
+      setTaskStart(Date.now());
+      setStep("demande");
+    } catch (e) {
+      toast.error(errorText(e, "Ouverture impossible."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function trashStored(id: string, name: string) {
+    if (!window.confirm(`Mettre « ${name} » à la corbeille ? Il sera supprimé définitivement dans 30 jours.`)) return;
+    try {
+      await sasTrashStored({ data: { id } });
+      toast.success("Document mis à la corbeille.");
+      await router.invalidate();
+    } catch (e) {
+      toast.error(errorText(e, "Suppression impossible."));
+    }
+  }
+
   async function restoreNames() {
     setBusy(true);
     try {
@@ -282,7 +374,7 @@ function SasPage() {
   function download() {
     if (!restored) return;
     const blob = new Blob([restored.restored], { type: "text/plain;charset=utf-8" });
-    saveBlob(blob, `${(preview?.fileName ?? "document").replace(/\.[^.]+$/, "")} - reponse IA.txt`);
+    saveBlob(blob, `${(preview?.fileName ?? storedName ?? "document").replace(/\.[^.]+$/, "")} - reponse IA.txt`);
   }
 
   const elapsed = Math.max(0, Math.round((now - reviewStart) / 1000));
@@ -342,6 +434,38 @@ function SasPage() {
               {SAS_FORMATS_LABEL} · {MAX_FILE_MB} Mo maximum · ou cliquez pour parcourir
             </span>
           </label>
+        </section>
+      )}
+
+      {step === "depot" && (
+        <section aria-labelledby="stockes-title" className="mt-6 rounded-lg border border-border bg-card p-6">
+          <h2 id="stockes-title" className="font-display text-2xl font-semibold">Documents stockés</h2>
+          {stored.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Aucun document stocké. Pendant la relecture, « Stocker seulement » enregistre un document sans l'envoyer à l'IA.
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-border rounded-md border border-border">
+              {stored.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{d.fileName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {DOC_TYPES[d.docType]} · {new Date(d.createdAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
+                      {d.author ? ` · ${d.author}` : ""}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="outline" asChild>
+                    <a href={`/api/sas-document/${d.id}`} target="_blank" rel="noreferrer">Ouvrir le fichier</a>
+                  </Button>
+                  <Button size="sm" disabled={busy} onClick={() => void openStored(d.id)}>Demander à l'IA</Button>
+                  <Button size="sm" variant="ghost" onClick={() => void trashStored(d.id, d.fileName)} aria-label={`Mettre ${d.fileName} à la corbeille`}>
+                    Supprimer
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
 
@@ -503,8 +627,19 @@ function SasPage() {
                 </p>
               )}
               <Button className="w-full" disabled={busy || preview.leaks.length > 0} onClick={() => void validate()}>
-                Valider la version étiquetée
+                Valider et demander à l'IA
               </Button>
+              <Button
+                className="mt-2 w-full"
+                variant="outline"
+                disabled={busy || preview.leaks.length > 0}
+                onClick={() => void storeOnly()}
+              >
+                Stocker seulement
+              </Button>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Enregistre le fichier et sa version étiquetée dans la base, sans rien envoyer à l'IA.
+              </p>
               <Button className="mt-2 w-full" variant="ghost" onClick={reset}>Abandonner ce document</Button>
             </div>
           </aside>
@@ -515,10 +650,17 @@ function SasPage() {
         <section aria-labelledby="demande-title" className="mt-6 rounded-lg border border-border bg-card p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 id="demande-title" className="font-display text-2xl font-semibold">Demandez à l'IA</h2>
-            <p className={`rounded-md px-3 py-1 text-sm ${reviewSeconds <= REVIEW_TARGET_S ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
-              Relu en {duration(reviewSeconds)}
-            </p>
+            {reviewSeconds > 0 ? (
+              <p className={`rounded-md px-3 py-1 text-sm ${reviewSeconds <= REVIEW_TARGET_S ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+                Relu en {duration(reviewSeconds)}
+              </p>
+            ) : (
+              <p className="rounded-md bg-secondary px-3 py-1 text-sm">Document stocké, déjà relu</p>
+            )}
           </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Seuls votre demande et le texte étiqueté sont envoyés. Les vrais noms sont remis automatiquement dans la réponse.
+          </p>
           <label className="mt-4 block text-sm font-medium" htmlFor="prompt">Demande prête à l'emploi</label>
           <select
             id="prompt"
@@ -535,19 +677,32 @@ function SasPage() {
           </select>
           <label className="mt-4 block text-sm font-medium" htmlFor="request">Votre demande (modifiable)</label>
           <Textarea id="request" rows={5} value={request} onChange={(e) => setRequest(e.target.value)} className="mt-1" />
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Button onClick={() => void copyForClaude()}>1. Copier pour Claude</Button>
-            <Button variant="outline" asChild>
-              <a href="https://claude.ai/new" target="_blank" rel="noreferrer">2. Ouvrir Claude</a>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button disabled={busy || !request.trim()} onClick={() => void askNow()}>
+              {busy ? "L'IA rédige sa réponse…" : "Envoyer à l'IA"}
             </Button>
+            <Button variant="ghost" onClick={reset}>Nouveau document</Button>
+            {busy && <span className="text-sm text-muted-foreground" aria-live="polite">Jusqu'à une minute pour un long document.</span>}
           </div>
 
-          <label className="mt-8 block text-sm font-medium" htmlFor="answer">3. Collez ici la réponse de Claude</label>
-          <Textarea id="answer" rows={10} value={answer} onChange={(e) => setAnswer(e.target.value)} className="mt-1 font-mono text-xs" />
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Button disabled={busy || !answer.trim()} onClick={() => void restoreNames()}>Remettre les vrais noms</Button>
-            <Button variant="ghost" onClick={reset}>Nouveau document</Button>
-          </div>
+          <details className="mt-8 rounded-md border border-border">
+            <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+              Utiliser plutôt mon propre Claude (copier-coller)
+            </summary>
+            <div className="border-t border-border p-3">
+              <div className="flex flex-wrap gap-3">
+                <Button variant="outline" onClick={() => void copyForClaude()}>1. Copier pour Claude</Button>
+                <Button variant="outline" asChild>
+                  <a href="https://claude.ai/new" target="_blank" rel="noreferrer">2. Ouvrir Claude</a>
+                </Button>
+              </div>
+              <label className="mt-4 block text-sm font-medium" htmlFor="answer">3. Collez ici la réponse de Claude</label>
+              <Textarea id="answer" rows={8} value={answer} onChange={(e) => setAnswer(e.target.value)} className="mt-1 font-mono text-xs" />
+              <Button className="mt-3" variant="outline" disabled={busy || !answer.trim()} onClick={() => void restoreNames()}>
+                Remettre les vrais noms
+              </Button>
+            </div>
+          </details>
         </section>
       )}
 

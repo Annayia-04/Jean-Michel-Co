@@ -14,6 +14,7 @@ import { Route as ConnexionRouteImport } from './routes/connexion'
 import { Route as ContratsRouteImport } from './routes/contrats'
 import { Route as CorbeilleRouteImport } from './routes/corbeille'
 import { Route as DevisRouteImport } from './routes/devis'
+import { Route as DocumentsRouteImport } from './routes/documents'
 import { Route as HistoriqueRouteImport } from './routes/historique'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as MonCompteRouteImport } from './routes/mon-compte'
@@ -27,6 +28,7 @@ import { Route as RelectureIdRouteImport } from './routes/relecture.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCvIdRouteImport } from './routes/api/cv/$id'
 import { Route as ApiExportHistoriqueRouteImport } from './routes/api/export/historique'
+import { Route as ApiSasDocumentIdRouteImport } from './routes/api/sas-document/$id'
 import { Route as ApiExportCampagneIdRouteImport } from './routes/api/export/campagne.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -52,6 +54,11 @@ const CorbeilleRoute = CorbeilleRouteImport.update({
 const DevisRoute = DevisRouteImport.update({
   id: '/devis',
   path: '/devis',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocumentsRoute = DocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoriqueRoute = HistoriqueRouteImport.update({
@@ -119,6 +126,11 @@ const ApiExportHistoriqueRoute = ApiExportHistoriqueRouteImport.update({
   path: '/api/export/historique',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSasDocumentIdRoute = ApiSasDocumentIdRouteImport.update({
+  id: '/api/sas-document/$id',
+  path: '/api/sas-document/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiExportCampagneIdRoute = ApiExportCampagneIdRouteImport.update({
   id: '/api/export/campagne/$id',
   path: '/api/export/campagne/$id',
@@ -131,6 +143,7 @@ export interface FileRoutesByFullPath {
   '/contrats': typeof ContratsRoute
   '/corbeille': typeof CorbeilleRoute
   '/devis': typeof DevisRoute
+  '/documents': typeof DocumentsRoute
   '/historique': typeof HistoriqueRoute
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
@@ -144,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cv/$id': typeof ApiCvIdRoute
   '/api/export/historique': typeof ApiExportHistoriqueRoute
+  '/api/sas-document/$id': typeof ApiSasDocumentIdRoute
   '/api/export/campagne/$id': typeof ApiExportCampagneIdRoute
 }
 export interface FileRoutesByTo {
@@ -152,6 +166,7 @@ export interface FileRoutesByTo {
   '/contrats': typeof ContratsRoute
   '/corbeille': typeof CorbeilleRoute
   '/devis': typeof DevisRoute
+  '/documents': typeof DocumentsRoute
   '/historique': typeof HistoriqueRoute
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
@@ -165,6 +180,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cv/$id': typeof ApiCvIdRoute
   '/api/export/historique': typeof ApiExportHistoriqueRoute
+  '/api/sas-document/$id': typeof ApiSasDocumentIdRoute
   '/api/export/campagne/$id': typeof ApiExportCampagneIdRoute
 }
 export interface FileRoutesById {
@@ -174,6 +190,7 @@ export interface FileRoutesById {
   '/contrats': typeof ContratsRoute
   '/corbeille': typeof CorbeilleRoute
   '/devis': typeof DevisRoute
+  '/documents': typeof DocumentsRoute
   '/historique': typeof HistoriqueRoute
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
@@ -187,6 +204,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cv/$id': typeof ApiCvIdRoute
   '/api/export/historique': typeof ApiExportHistoriqueRoute
+  '/api/sas-document/$id': typeof ApiSasDocumentIdRoute
   '/api/export/campagne/$id': typeof ApiExportCampagneIdRoute
 }
 export interface FileRouteTypes {
@@ -197,6 +215,7 @@ export interface FileRouteTypes {
     | '/contrats'
     | '/corbeille'
     | '/devis'
+    | '/documents'
     | '/historique'
     | '/import'
     | '/mon-compte'
@@ -210,6 +229,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cv/$id'
     | '/api/export/historique'
+    | '/api/sas-document/$id'
     | '/api/export/campagne/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -218,6 +238,7 @@ export interface FileRouteTypes {
     | '/contrats'
     | '/corbeille'
     | '/devis'
+    | '/documents'
     | '/historique'
     | '/import'
     | '/mon-compte'
@@ -231,6 +252,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cv/$id'
     | '/api/export/historique'
+    | '/api/sas-document/$id'
     | '/api/export/campagne/$id'
   id:
     | '__root__'
@@ -239,6 +261,7 @@ export interface FileRouteTypes {
     | '/contrats'
     | '/corbeille'
     | '/devis'
+    | '/documents'
     | '/historique'
     | '/import'
     | '/mon-compte'
@@ -252,6 +275,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cv/$id'
     | '/api/export/historique'
+    | '/api/sas-document/$id'
     | '/api/export/campagne/$id'
   fileRoutesById: FileRoutesById
 }
@@ -261,6 +285,7 @@ export interface RootRouteChildren {
   ContratsRoute: typeof ContratsRoute
   CorbeilleRoute: typeof CorbeilleRoute
   DevisRoute: typeof DevisRoute
+  DocumentsRoute: typeof DocumentsRoute
   HistoriqueRoute: typeof HistoriqueRoute
   ImportRoute: typeof ImportRoute
   MonCompteRoute: typeof MonCompteRoute
@@ -274,6 +299,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCvIdRoute: typeof ApiCvIdRoute
   ApiExportHistoriqueRoute: typeof ApiExportHistoriqueRoute
+  ApiSasDocumentIdRoute: typeof ApiSasDocumentIdRoute
   ApiExportCampagneIdRoute: typeof ApiExportCampagneIdRoute
 }
 
@@ -312,6 +338,13 @@ declare module '@tanstack/react-router' {
       path: '/devis'
       fullPath: '/devis'
       preLoaderRoute: typeof DevisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/documents': {
+      id: '/documents'
+      path: '/documents'
+      fullPath: '/documents'
+      preLoaderRoute: typeof DocumentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/historique': {
@@ -405,6 +438,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiExportHistoriqueRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/sas-document/$id': {
+      id: '/api/sas-document/$id'
+      path: '/api/sas-document/$id'
+      fullPath: '/api/sas-document/$id'
+      preLoaderRoute: typeof ApiSasDocumentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/export/campagne/$id': {
       id: '/api/export/campagne/$id'
       path: '/api/export/campagne/$id'
@@ -421,6 +461,7 @@ const rootRouteChildren: RootRouteChildren = {
   ContratsRoute: ContratsRoute,
   CorbeilleRoute: CorbeilleRoute,
   DevisRoute: DevisRoute,
+  DocumentsRoute: DocumentsRoute,
   HistoriqueRoute: HistoriqueRoute,
   ImportRoute: ImportRoute,
   MonCompteRoute: MonCompteRoute,
@@ -434,6 +475,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCvIdRoute: ApiCvIdRoute,
   ApiExportHistoriqueRoute: ApiExportHistoriqueRoute,
+  ApiSasDocumentIdRoute: ApiSasDocumentIdRoute,
   ApiExportCampagneIdRoute: ApiExportCampagneIdRoute,
 }
 export const routeTree = rootRouteImport

@@ -100,6 +100,24 @@ export const candidates = pgTable(
   (t) => [uniqueIndex("candidates_source_ref_idx").on(t.campaignId, t.sourceRef)],
 );
 
+// Documents stockés depuis le Sas (« Stocker seulement ») : fichier d'origine (jamais envoyé à
+// l'IA) et version étiquetée validée, réutilisable pour une demande à l'IA sans nouveau dépôt.
+export const sasDocuments = pgTable(
+  "sas_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fileName: text("file_name").notNull(),
+    fileData: bytea("file_data").notNull(),
+    docType: text("doc_type").notNull().default("autre"),
+    labeledText: text("labeled_text").notNull(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Corbeille : supprimé définitivement au bout de 30 jours.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("sas_documents_created_idx").on(t.createdAt)],
+);
+
 // Historique : parcours de chaque candidat et journal des actions (qui a fait quoi, quand).
 // Les événements d'un candidat sont supprimés avec son CV (24 mois) ; les autres ne contiennent
 // que des codes (CAND-012) et des libellés, jamais de nom de candidat.

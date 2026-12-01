@@ -64,6 +64,13 @@
       "when": 1791389620458,
       "tag": "0008_email_de_secours",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796133904873,
+      "tag": "0009_documents_stockes",
+      "breakpoints": true
     }
   ]
 }

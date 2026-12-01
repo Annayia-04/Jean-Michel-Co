@@ -1,7 +1,7 @@
 import { lt, sql } from "drizzle-orm";
 import { TRASH_DAYS } from "../lib/candidate-types";
 import { getDb } from "./db/client";
-import { campaigns, candidates, events } from "./db/schema";
+import { campaigns, candidates, events, sasDocuments } from "./db/schema";
 import { getStoredSettings } from "./settings";
 
 // Suppressions automatiques, au plus une fois par heure :
@@ -28,4 +28,11 @@ export async function purgeExpired() {
   await db
     .delete(candidates)
     .where(lt(candidates.deletedAt, sql`now() - make_interval(days => ${TRASH_DAYS})`));
+  // Documents stockés depuis le Sas : même durée de conservation, corbeille vidée de la même façon.
+  await db
+    .delete(sasDocuments)
+    .where(lt(sasDocuments.createdAt, sql`now() - make_interval(months => ${months})`));
+  await db
+    .delete(sasDocuments)
+    .where(lt(sasDocuments.deletedAt, sql`now() - make_interval(days => ${TRASH_DAYS})`));
 }

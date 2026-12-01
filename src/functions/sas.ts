@@ -4,11 +4,17 @@ import { MAX_FILE_MB } from "@/lib/candidate-types";
 import { KINDS } from "@/lib/pseudonymize";
 import { DOC_TYPES } from "@/lib/sas";
 import {
+  askAi,
   forgetDocument,
   labelValues,
+  listStoredDocuments,
+  moveStoredDocument,
   previewDocument,
   receiveDocument,
   restoreAnswer,
+  storeDocument,
+  storedForAi,
+  trashStoredDocument,
   validateDocument,
 } from "@/server/sas";
 import { requireUser } from "./auth";
@@ -50,6 +56,46 @@ export const sasForget = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string().uuid() }))
   .handler(({ data }) => {
     forgetDocument(data.id);
+    return { ok: true };
+  });
+
+export const sasAsk = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      labeledText: z.string().min(1).max(400_000),
+      request: z.string().trim().min(3, "Écrivez votre demande.").max(4_000),
+    }),
+  )
+  .handler(({ data }) => askAi(data.labeledText, data.request));
+
+export const sasStore = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(choicesSchema)
+  .handler(({ data, context }) => storeDocument(data.id, data, context.user.id));
+
+export const sasListStored = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(() => listStoredDocuments());
+
+export const sasStoredForAi = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(({ data }) => storedForAi(data.id));
+
+export const sasMoveStored = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid(), docType: choicesSchema.shape.docType.unwrap() }))
+  .handler(async ({ data }) => {
+    await moveStoredDocument(data.id, data.docType);
+    return { ok: true };
+  });
+
+export const sasTrashStored = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ data }) => {
+    await trashStoredDocument(data.id);
     return { ok: true };
   });
 
