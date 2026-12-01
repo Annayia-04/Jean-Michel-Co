@@ -273,10 +273,24 @@ const RULES: Rule[] = [
 
 // Mots qui ne forment jamais à eux seuls un nom d'entreprise ou de personne.
 const NOT_A_NAME = new Set(
-  "au le la les l' de du des et par en sous pour ci après ci-après président presidente gérant gerante salarié salarie salariée salariee employeur société societe sas sarl capital siège siege client cliente assuré assure assureur".split(
-    " ",
-  ),
+  (
+    "au le la les l' de du des et par en sous pour ci après ci-après président presidente gérant gerante salarié salarie salariée salariee employeur société societe sas sarl capital siège siege client cliente assuré assure assureur " +
+    // Intitulés de rubriques (CV, formulaires) : jamais un nom de personne ou d'entreprise.
+    "adresse adresses mail email e-mail courriel telephone tel portable mobile fixe nom noms prenom prenoms contact contacts coordonnees profil ville code postal date naissance lieu age nationalite permis linkedin site web internet situation familiale objet reference references signature page"
+  ).split(" "),
 );
+
+// Valeur faite uniquement de mots génériques (« ADRESSE MAIL », « La Salariée ») : pas un nom.
+function isGeneric(value: string) {
+  return normalize(value)
+    .split(/[\s-]+/)
+    .every((w) => NOT_A_NAME.has(w));
+}
+
+// Les étiquettes déjà posées ([ADRESSE_1]…) ne comptent pas comme du texte : sinon une valeur
+// comme « Adresse » serait « retrouvée » dans l'étiquette elle-même.
+const LABEL_TEXT = /\[[A-Z]+(?:_[A-Z]+)*_\d+(?:_NOM)?\]/g;
+const withoutLabels = (text: string) => text.replace(LABEL_TEXT, (m) => " ".repeat(m.length));
 const LINKS = /(?:[ \t]+(?:du|de|des|d'|d’|la|le|les|et|&))+$/u;
 
 function cleanValue(kind: Kind, raw: string) {
@@ -306,7 +320,7 @@ function collect(text: string, keep: string[]): Span[] {
       if (!raw || !idx) continue;
       const value = cleanValue(rule.kind, raw);
       // « La Salariée », « le Président » : uniquement des mots génériques, pas un nom.
-      if (value.length < 2 || normalize(value).split(" ").every((w) => NOT_A_NAME.has(w))) continue;
+      if (value.length < 2 || isGeneric(value)) continue;
       if (isKept(value, kept)) continue;
       const start = idx[0] + Math.max(0, raw.indexOf(value));
       if (rule.check && !rule.check(value, text, start)) continue;
@@ -379,12 +393,15 @@ export function pseudonymize(text: string, table: Table, options: PseudonymizeOp
   // termes manuels, et tout ce que la table connaît déjà (cohérence d'un document à l'autre).
   type Wanted = { kind: Kind; value: string; capitalOnly?: boolean; canonical?: string | undefined };
   const propagate: Wanted[] = [];
-  for (const found of collectNames(text, options.fileName ?? "", options.metaAuthor ?? "")) propagate.push(found);
+  for (const found of collectNames(text, options.fileName ?? "", options.metaAuthor ?? "")) {
+    if (!isGeneric(found.value)) propagate.push(found);
+  }
   for (const m of options.manual ?? []) propagate.push(m);
   for (const s of spans) if (s.kind === "PERSONNE" || s.kind === "ENTREPRISE") propagate.push(s);
   for (const e of table.entries) {
     if (CONTEXT_ONLY.has(e.kind)) continue;
-    for (const v of [e.value, ...e.variants]) propagate.push({ kind: e.kind, value: v });
+    // Entrée générique enregistrée par une version précédente (« ADRESSE ») : ignorée.
+    for (const v of [e.value, ...e.variants]) if (!isGeneric(v)) propagate.push({ kind: e.kind, value: v });
   }
 
   // Pour chaque personne : nom de famille seul (avec majuscule, même étiquette que le nom complet)
@@ -463,12 +480,13 @@ export function restore(text: string, table: Table) {
 }
 
 // Contrôle final avant envoi : aucune valeur connue de la table ne doit subsister dans le texte.
-export function findLeaks(text: string, table: Table) {
+export function findLeaks(labeled: string, table: Table) {
+  const text = withoutLabels(labeled);
   const leaks = new Set<string>();
   for (const e of table.entries) {
     if (CONTEXT_ONLY.has(e.kind)) continue;
     for (const v of [e.value, ...e.variants]) {
-      if (v.length < 3) continue;
+      if (v.length < 3 || isGeneric(v)) continue;
       const re = e.kind === "INITIALES" ? new RegExp(escapeRegExp(v), "u") : flexPattern(v);
       for (const m of text.matchAll(new RegExp(re.source, re.flags.replace("g", "") + "g"))) {
         if (e.kind === "PERSONNE" && !v.includes(" ") && !/^\p{Lu}/u.test(m[0])) continue;
