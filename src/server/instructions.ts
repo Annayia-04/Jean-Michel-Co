@@ -31,7 +31,7 @@ const TRANSCRIPTION_MODELS = [
   "gpt-4o-mini-transcribe",
   "whisper-1",
 ];
-const globalForTranscription = globalThis as unknown as { __bbReveTranscriptionModel?: string };
+const globalForTranscription = globalThis as unknown as { __oreegamiTranscriptionModel?: string };
 const NO_KEY = "Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle.";
 
 async function loadCampaign(campaignId: string) {
@@ -135,7 +135,7 @@ export async function transcribeAudio(audio: File, campaignId: string) {
   const file = await toFile(bytes, `consigne.${format}`, { type: AUDIO_TYPES[format] });
   const keywords = keywordsFor(settings.organisation.name, list, settings.criteres.equivalences);
   const context = `Une recruteuse de ${settings.organisation.name} (signalétique d'entreprise) dicte des consignes pour le pré-tri des CV d'une campagne : critères, diplômes, expérience, pondération.`;
-  const known = globalForTranscription.__bbReveTranscriptionModel;
+  const known = globalForTranscription.__oreegamiTranscriptionModel;
   const models = known
     ? [known, ...TRANSCRIPTION_MODELS.filter((m) => m !== known)]
     : TRANSCRIPTION_MODELS;
@@ -160,7 +160,7 @@ export async function transcribeAudio(audio: File, campaignId: string) {
               prompt: `${context} Vocabulaire : ${keywords.join(", ").slice(0, 400)}.`,
             });
       if (model !== known) console.info(`Transcription des consignes : modèle ${model}.`);
-      globalForTranscription.__bbReveTranscriptionModel = model;
+      globalForTranscription.__oreegamiTranscriptionModel = model;
       text = result.text.replace(/\s+/g, " ").trim();
       break;
     } catch (error) {

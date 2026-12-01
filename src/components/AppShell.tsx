@@ -38,9 +38,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="border-b border-border print:hidden">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 py-5">
           <Link to="/" className="flex items-baseline gap-2 rounded-sm">
-            <span className="font-display text-2xl font-semibold tracking-tight">Tamis</span>
+            <span className="font-display text-2xl font-semibold tracking-tight">Hackathon Oreegami</span>
             <span className="hidden text-sm text-muted-foreground sm:inline">
-              recrutement éthique · {orgName}
+              {orgName}
             </span>
           </Link>
           <nav aria-label="Navigation principale" className="order-last w-full lg:order-none lg:w-auto">

@@ -21,6 +21,10 @@ export default defineConfig({
   vite: {
     server: { host: "127.0.0.1" },
     preview: { host: "127.0.0.1" },
+    // Modules de l'OCR, utilisés seulement côté serveur : Vite les trouvait en parcourant le code
+    // et échouait à les préparer pour le navigateur (module natif), ce qui bloquait le chargement
+    // de toutes les pages en développement.
+    optimizeDeps: { exclude: ["@napi-rs/canvas", "tesseract.js", "@tesseract.js-data/fra"] },
   },
   // L'outil s'installe et tourne sur le PC de l'utilisatrice (base embarquée, OCR natif) :
   // serveur Node local plutôt que la cible Cloudflare par défaut de Lovable.

@@ -11,6 +11,8 @@ function key() {
   if (!secret || secret.length < 16) {
     throw new Error("BETTER_AUTH_SECRET manquant : impossible de chiffrer les secrets.");
   }
+  // « tamis-parametres » est un sel de dérivation hérité des premières versions : ne pas le renommer,
+  // sinon la clé OpenAI enregistrée et la table de correspondance deviendraient illisibles.
   return Buffer.from(hkdfSync("sha256", secret, "tamis-parametres", "secrets-v1", 32));
 }
 

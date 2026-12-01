@@ -72,8 +72,8 @@ function LoginPage() {
   return (
     <div className="grid min-h-screen place-items-center bg-background px-4 py-10 text-foreground">
       <main className="w-full max-w-md">
-        <p className="font-display text-3xl font-semibold tracking-tight">Tamis</p>
-        <p className="text-sm text-muted-foreground">Recrutement éthique · {orgName}</p>
+        <p className="font-display text-3xl font-semibold tracking-tight">Hackathon Oreegami</p>
+        <p className="text-sm text-muted-foreground">{orgName}</p>
         <div className="mt-8 rounded-lg border border-border bg-card p-6 shadow-[var(--shadow-soft)]">
           {needsCode ? (
             <CodeForm

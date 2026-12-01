@@ -322,7 +322,7 @@ function InstructionFlow({
       <DialogHeader>
         <DialogTitle className="font-display text-2xl">Consigne vocale</DialogTitle>
         <DialogDescription>
-          Dites ce que vous recherchez pour ce poste. Tamis propose les réglages correspondants, qui
+          Dites ce que vous recherchez pour ce poste. L'outil propose les réglages correspondants, qui
           ne s'appliquent qu'après votre validation.
         </DialogDescription>
       </DialogHeader>
@@ -385,7 +385,7 @@ function InstructionFlow({
           className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60"
         />
         <p id="consigne-aide" className="text-xs text-muted-foreground">
-          Votre voix est transcrite par OpenAI ; Tamis ne conserve pas l'enregistrement. Ne citez
+          Votre voix est transcrite par OpenAI ; l'outil ne conserve pas l'enregistrement. Ne citez
           aucun candidat.
         </p>
         {(proposal === null || edited) && (

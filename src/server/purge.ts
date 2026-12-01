@@ -8,12 +8,12 @@ import { getStoredSettings } from "./settings";
 // - CV et historique au-delà de la durée de conservation (Paramètres, 24 mois par défaut) ;
 //   les événements d'un CV supprimé partent avec lui ;
 // - corbeille vidée au bout de TRASH_DAYS jours (les CV d'une campagne partent avec elle).
-const globalForPurge = globalThis as unknown as { __bbRevePurgedAt?: number };
+const globalForPurge = globalThis as unknown as { __oreegamiPurgedAt?: number };
 
 export async function purgeExpired() {
   const now = Date.now();
-  if (globalForPurge.__bbRevePurgedAt && now - globalForPurge.__bbRevePurgedAt < 3_600_000) return;
-  globalForPurge.__bbRevePurgedAt = now;
+  if (globalForPurge.__oreegamiPurgedAt && now - globalForPurge.__oreegamiPurgedAt < 3_600_000) return;
+  globalForPurge.__oreegamiPurgedAt = now;
   const db = await getDb();
   const months = (await getStoredSettings()).securite.retentionMonths;
   await db

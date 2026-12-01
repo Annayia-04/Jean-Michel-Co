@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { FileSignature, Receipt, ShieldCheck, Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 
-// Accueil après connexion : quatre portes d'entrée. Le recrutement (Tamis) n'est qu'un module.
+// Accueil après connexion : quatre portes d'entrée. Le recrutement (espace RH) n'en est qu'une.
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [{ name: "description", content: "Choisissez un espace : Sas IA, RH, contrats ou devis." }],

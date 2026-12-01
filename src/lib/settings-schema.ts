@@ -8,7 +8,7 @@ export const DEFAULT_ORG_NAME = "Signarama Montpellier";
 export const DEFAULT_AI_CONTEXT =
   "Agence de signalétique d'entreprise à Vendargues (enseignes lumineuses, signalétique intérieure et extérieure, vitrophanie, marquage de véhicules), membre d'un réseau mondial. Structure de taille humaine. Recrutements les plus fréquents : assistant(e) commercial(e) et administratif(ve) (accueil, devis, facturation, commandes fournisseurs, planning de pose) et technicien(ne) poseur d'enseignes.";
 export const DEFAULT_MODEL = "gpt-6-luna";
-export const DEFAULT_IMPORTED_LABEL = "Importé dans Tamis";
+export const DEFAULT_IMPORTED_LABEL = "Importé dans Hackathon Oreegami";
 export const DEFAULT_RETENTION_MONTHS = 24;
 
 export const defaultCriterionSchema = z.object({

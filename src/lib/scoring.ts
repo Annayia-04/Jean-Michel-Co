@@ -5,7 +5,7 @@ import { z } from "zod";
 
 export type ScoreAxis = { id: string; label: string; description: string; weight: number };
 
-// Axes d'origine de Tamis. Leurs identifiants sont ceux des notes des analyses existantes.
+// Axes d'origine du module RH. Leurs identifiants sont ceux des notes des analyses existantes.
 export const DEFAULT_SCORE_AXES: ScoreAxis[] = [
   {
     id: "experience",

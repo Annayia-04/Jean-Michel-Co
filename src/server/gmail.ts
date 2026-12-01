@@ -11,7 +11,7 @@ import { getGmailCredentials, getStoredSettings, patchSection } from "./settings
 
 // Import des CV depuis Gmail par IMAP (imap.gmail.com, TLS) avec un mot de passe d'application.
 // Chaque campagne ouverte est reliée à un libellé ; les CV joints (PDF, Word, LibreOffice) des mails de ce libellé
-// deviennent des CV « à relire ». Le libellé « Importé dans Tamis » est ajouté ensuite, et la
+// deviennent des CV « à relire ». Le libellé « Importé dans Hackathon Oreegami » est ajouté ensuite, et la
 // référence du mail empêche tout doublon même si ce libellé est retiré.
 
 const MAX_MESSAGE_BYTES = 30 * 1024 * 1024;
@@ -87,7 +87,7 @@ export type MailboxLabels = {
 };
 
 // Libellés de la boîte relevés à la demande (choix du libellé d'une campagne), sans le libellé
-// « Importé dans Tamis ». La liste enregistrée dans les Paramètres est tenue à jour au passage.
+// « Importé dans Hackathon Oreegami ». La liste enregistrée dans les Paramètres est tenue à jour au passage.
 export async function listMailboxLabels(): Promise<MailboxLabels> {
   const creds = await getGmailCredentials();
   if (!creds) return { configured: false, labels: [], warning: null };
@@ -111,13 +111,13 @@ export async function listMailboxLabels(): Promise<MailboxLabels> {
 }
 
 const globalForGmail = globalThis as unknown as {
-  __bbReveGmailRunning?: boolean;
-  __bbReveGmailTimer?: ReturnType<typeof setInterval>;
+  __oreegamiGmailRunning?: boolean;
+  __oreegamiGmailTimer?: ReturnType<typeof setInterval>;
 };
 
 export async function syncGmail(actorId: string | null): Promise<GmailSyncSummary> {
-  if (globalForGmail.__bbReveGmailRunning) throw new Error("Un import Gmail est déjà en cours.");
-  globalForGmail.__bbReveGmailRunning = true;
+  if (globalForGmail.__oreegamiGmailRunning) throw new Error("Un import Gmail est déjà en cours.");
+  globalForGmail.__oreegamiGmailRunning = true;
   const counts = { imported: 0, skipped: 0, errors: 0 };
   let ok = true;
   let message = "";
@@ -159,7 +159,7 @@ export async function syncGmail(actorId: string | null): Promise<GmailSyncSummar
     message =
       error instanceof Error && !("responseText" in error) ? error.message : friendlyError(error);
   } finally {
-    globalForGmail.__bbReveGmailRunning = false;
+    globalForGmail.__oreegamiGmailRunning = false;
   }
   const summary: GmailSyncSummary = { at: new Date().toISOString(), ok, ...counts, message };
   await patchSection("gmail", { lastSync: summary });
@@ -242,15 +242,15 @@ async function importLabel(
 // Import automatique selon la fréquence choisie dans les Paramètres. Démarré une seule fois
 // par processus ; vérifie chaque minute si un import est dû.
 export function ensureGmailScheduler() {
-  if (globalForGmail.__bbReveGmailTimer) return;
-  globalForGmail.__bbReveGmailTimer = setInterval(() => {
+  if (globalForGmail.__oreegamiGmailTimer) return;
+  globalForGmail.__oreegamiGmailTimer = setInterval(() => {
     void (async () => {
       try {
         const s = await getStoredSettings();
         if (s.gmail.frequency === "manuel" || !s.gmail.lastTest?.ok) return;
         const every = Number(s.gmail.frequency) * 60_000;
         const last = s.gmail.lastSync ? Date.parse(s.gmail.lastSync.at) : 0;
-        if (Date.now() - last < every || globalForGmail.__bbReveGmailRunning) return;
+        if (Date.now() - last < every || globalForGmail.__oreegamiGmailRunning) return;
         await syncGmail(null);
       } catch (error) {
         console.error("Import Gmail automatique", error);

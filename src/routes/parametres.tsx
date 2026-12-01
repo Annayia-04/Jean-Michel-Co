@@ -357,7 +357,7 @@ function IaSection({ settings }: { settings: PublicSettings }) {
           La clé du compte OpenAI de l'organisation. Elle est chiffrée et n'est jamais réaffichée.
           Seuls les CV anonymisés sont envoyés, et OpenAI ne conserve pas les réponses. Les
           consignes dictées dans une campagne sont aussi transcrites par OpenAI (modèle «
-          gpt-transcribe », à autoriser dans le projet OpenAI) ; Tamis ne conserve pas les
+          gpt-transcribe », à autoriser dans le projet OpenAI) ; l'outil ne conserve pas les
           enregistrements.
         </>
       }
