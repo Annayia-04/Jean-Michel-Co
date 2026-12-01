@@ -4,7 +4,8 @@ import { CV_FORMATS_LABEL, MAX_FILE_MB, candidateCode } from "../lib/candidate-t
 import { getDb } from "./db/client";
 import { candidates } from "./db/schema";
 import { logEvent } from "./events";
-import { UnsupportedFormatError, looksLikeCv, readCv, type CvContent } from "./documents";
+import { UnsupportedFormatError, looksLikeCv, type CvContent } from "./documents";
+import { readDocument } from "./ocr";
 
 const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 
@@ -37,7 +38,8 @@ export async function ingestCv(input: IngestInput): Promise<IngestResult> {
 
   let cv: CvContent;
   try {
-    cv = await readCv(bytes);
+    // CV scanné : lu par OCR local.
+    cv = await readDocument(bytes);
   } catch (error) {
     if (error instanceof UnsupportedFormatError)
       return { fileName, ok: false, message: unsupported };

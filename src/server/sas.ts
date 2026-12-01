@@ -13,13 +13,21 @@ import {
 import { KIND_ORDER, guessDocType, type DocType, type SasGroup, type SasPreview } from "../lib/sas";
 import { loadTable, saveTable } from "./correspondance";
 import { dataDir } from "./data-dir";
-import { readCv } from "./documents";
+import { readDocument } from "./ocr";
 
 // Sas : le document d'origine n'est jamais écrit sur le disque. Son texte reste en mémoire le
 // temps de la relecture (2 heures au plus), puis il est oublié dès la validation. Seuls la table
 // de correspondance (chiffrée) et la version étiquetée validée sont enregistrées.
 
-type Pending = { text: string; author: string; fileName: string; docType: DocType; createdAt: number };
+type Pending = {
+  text: string;
+  author: string;
+  fileName: string;
+  docType: DocType;
+  createdAt: number;
+  ocr: boolean;
+  truncated: boolean;
+};
 
 const TTL_MS = 2 * 3_600_000;
 const g = globalThis as unknown as { __tamisSas?: Map<string, Pending> };
@@ -110,14 +118,16 @@ function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoic
     groups,
     suspects: suspectWords(res.text, choices.keep),
     leaks: res.leaks,
+    ocr: p.ocr,
+    truncated: p.truncated,
   };
 }
 
 export async function receiveDocument(fileName: string, bytes: Uint8Array) {
-  const doc = await readCv(bytes);
+  const doc = await readDocument(bytes);
   if (!doc.readable) {
     throw new Error(
-      "Aucun texte lisible dans ce fichier (document scanné ?). La lecture des scans arrive bientôt.",
+      "Aucun texte lisible dans ce fichier, même par reconnaissance de caractères : scan trop flou ou page blanche ?",
     );
   }
   const id = randomUUID();
@@ -127,6 +137,8 @@ export async function receiveDocument(fileName: string, bytes: Uint8Array) {
     fileName,
     docType: guessDocType(fileName, doc.text),
     createdAt: Date.now(),
+    ocr: doc.ocr,
+    truncated: doc.truncated ?? false,
   };
   sweep();
   pending.set(id, p);

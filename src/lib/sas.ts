@@ -78,7 +78,14 @@ export type SasPreview = {
   groups: SasGroup[];
   suspects: string[];
   leaks: string[];
+  // Texte lu par reconnaissance de caractères (scan, photo) : relecture plus attentive.
+  ocr: boolean;
+  truncated: boolean;
 };
+
+// Formats acceptés par le Sas : ceux des CV, plus les photos (lues par OCR).
+export const SAS_ACCEPT = ".pdf,.docx,.doc,.odt,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg";
+export const SAS_FORMATS_LABEL = "PDF (y compris scanné), Word, LibreOffice ou photo (JPEG, PNG)";
 
 export function guessDocType(fileName: string, text: string): DocType {
   const s = `${fileName} ${text.slice(0, 600)}`.toLowerCase();

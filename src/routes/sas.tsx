@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { sasForget, sasLabelValues, sasPreview, sasReceive, sasRestore, sasValidate } from "@/functions/sas";
 import { BLANK, docxBlob, fillDocument, placeholdersOf, remainingMarkers } from "@/lib/word-export";
-import { CV_ACCEPT, CV_FORMATS_LABEL, MAX_FILE_MB } from "@/lib/candidate-types";
+import { MAX_FILE_MB } from "@/lib/candidate-types";
 import type { Kind } from "@/lib/pseudonymize";
 import {
   DOC_TYPES,
@@ -15,6 +15,8 @@ import {
   KIND_ORDER,
   MANUAL_KINDS,
   PROMPTS,
+  SAS_ACCEPT,
+  SAS_FORMATS_LABEL,
   buildClaudeMessage,
   type DocType,
   type SasPreview,
@@ -306,7 +308,7 @@ function SasPage() {
           >
             <input
               type="file"
-              accept={CV_ACCEPT}
+              accept={SAS_ACCEPT}
               className="sr-only"
               disabled={busy}
               onChange={(e) => {
@@ -314,9 +316,9 @@ function SasPage() {
                 e.target.value = "";
               }}
             />
-            <span className="font-display text-lg">{busy ? "Lecture et étiquetage…" : "Déposez un contrat, un devis ou un CV"}</span>
+            <span className="font-display text-lg">{busy ? "Lecture et étiquetage… (un scan peut prendre quelques secondes par page)" : "Déposez un contrat, un devis ou un CV"}</span>
             <span className="mt-1 text-sm text-muted-foreground">
-              {CV_FORMATS_LABEL} · {MAX_FILE_MB} Mo maximum · ou cliquez pour parcourir
+              {SAS_FORMATS_LABEL} · {MAX_FILE_MB} Mo maximum · ou cliquez pour parcourir
             </span>
           </label>
         </section>
@@ -352,6 +354,13 @@ function SasPage() {
               ))}
             </select>
 
+            {preview.ocr && (
+              <p className="mt-4 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900">
+                Document scanné : son texte a été lu par reconnaissance de caractères, sur cet ordinateur. Une lettre
+                mal lue peut faire échapper un nom au masquage : regardez la liste avec attention.
+                {preview.truncated && " Seules les 15 premières pages ont été lues."}
+              </p>
+            )}
             {preview.author && (
               <p className="mt-4 rounded-md bg-secondary px-3 py-2 text-sm">
                 Auteur indiqué dans les propriétés du fichier : <strong>{preview.author}</strong>. Il est recherché et
