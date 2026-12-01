@@ -30,6 +30,7 @@ import {
   criterionKinds,
   profilesLabel,
   shortlistSizes,
+  type CampaignFormInput,
   type CampaignFormValues,
   type CriterionFormValues,
 } from "@/lib/campaign-schema";
@@ -60,7 +61,7 @@ export function CampaignFormDialog({
   gmailLabels?: string[];
 }) {
   const [open, setOpen] = useState(false);
-  const form = useForm<CampaignFormValues>({
+  const form = useForm<CampaignFormInput, unknown, CampaignFormValues>({
     resolver: zodResolver(campaignFormSchema),
     defaultValues,
   });
@@ -220,6 +221,7 @@ export function CampaignFormDialog({
                       <select
                         className={selectClass}
                         {...field}
+                        value={String(field.value)}
                         onChange={(e) => field.onChange(Number(e.target.value))}
                       >
                         {shortlistSizes.map((n) => (

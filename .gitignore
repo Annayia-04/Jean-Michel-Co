@@ -45,3 +45,6 @@ demo/
 *.njsproj
 *.sln
 *.sw?
+
+# Construction Vercel
+.vercel

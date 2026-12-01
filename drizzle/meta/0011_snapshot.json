@@ -1,5 +1,5 @@
 {
-  "id": "d2bcff4f-7e11-4b60-929d-fa0165680882",
+  "id": "3202cead-2505-4aa3-a1de-7b178b260d9a",
   "prevId": "c46edef4-7bcb-4fb7-9dce-b4963ea32e8a",
   "version": "7",
   "dialect": "postgresql",
@@ -375,65 +375,32 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.contract_templates": {
-      "name": "contract_templates",
+    "public.correspondance": {
+      "name": "correspondance",
       "schema": "",
       "columns": {
         "id": {
           "name": "id",
-          "type": "uuid",
+          "type": "text",
           "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
+          "notNull": true
         },
-        "name": {
-          "name": "name",
+        "sealed": {
+          "name": "sealed",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
+        "updated_at": {
+          "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "contract_templates_created_by_user_id_fk": {
-          "name": "contract_templates_created_by_user_id_fk",
-          "tableFrom": "contract_templates",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

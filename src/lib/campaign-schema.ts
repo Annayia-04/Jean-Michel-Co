@@ -32,6 +32,8 @@ export const campaignFormSchema = z.object({
   shortlistSize,
 });
 export type CampaignFormValues = z.infer<typeof campaignFormSchema>;
+// Valeurs saisies avant conversion (zod 4 : le nombre de profils arrive en texte du champ).
+export type CampaignFormInput = z.input<typeof campaignFormSchema>;
 
 export const campaignUpdateSchema = campaignFormSchema.extend({ id: z.string().min(1) });
 

@@ -227,6 +227,15 @@ export const twoFactor = pgTable("two_factor", {
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
 });
 
+// Table de correspondance étiquettes / vraies valeurs, chiffrée (AES-256-GCM), quand l'application
+// tourne en ligne avec PostgreSQL (DATABASE_URL). Sur le PC, elle reste dans un fichier chiffré du
+// dossier des données (src/server/correspondance.ts). Une seule ligne, id « principale ».
+export const correspondance = pgTable("correspondance", {
+  id: text("id").primaryKey(),
+  sealed: text("sealed").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Paramètres de l'organisation, une ligne par section. Les secrets y sont chiffrés.
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),

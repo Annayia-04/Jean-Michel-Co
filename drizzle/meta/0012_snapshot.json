@@ -1,6 +1,6 @@
 {
-  "id": "58129ed9-b32e-4f87-8603-c58d3a40ef80",
-  "prevId": "d2bcff4f-7e11-4b60-929d-fa0165680882",
+  "id": "b27361a4-f819-41ec-9533-96d1f81e945c",
+  "prevId": "3202cead-2505-4aa3-a1de-7b178b260d9a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -434,6 +434,38 @@
           "onUpdate": "no action"
         }
       },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.correspondance": {
+      "name": "correspondance",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "sealed": {
+          "name": "sealed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
