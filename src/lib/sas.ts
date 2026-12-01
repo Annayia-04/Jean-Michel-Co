@@ -16,6 +16,19 @@ export const DOC_TYPES = {
 } as const;
 export type DocType = keyof typeof DOC_TYPES;
 
+// Nom des dossiers de l'explorateur « Documents » (un dossier par type détecté).
+export const FOLDER_LABELS: Record<DocType, string> = {
+  cv: "CV",
+  contrat_travail: "Contrats de travail",
+  avenant: "Avenants",
+  devis: "Devis",
+  facture: "Factures",
+  assurance: "Contrats d'assurance",
+  appel_offres: "Appels d'offres",
+  nda: "Accords de confidentialité",
+  autre: "Autres documents",
+};
+
 export const KIND_LABELS: Record<Kind, string> = {
   PERSONNE: "Personnes",
   ENTREPRISE: "Entreprises",

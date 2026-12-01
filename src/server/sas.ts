@@ -10,7 +10,21 @@ import {
   type PseudonymizeOptions,
   type Table,
 } from "../lib/pseudonymize";
-import { DOC_TYPES, KIND_ORDER, guessDocType, type DocType, type SasGroup, type SasPreview } from "../lib/sas";
+import {
+  DOC_TYPES,
+  KIND_ORDER,
+  buildClaudeMessage,
+  guessDocType,
+  type DocType,
+  type SasGroup,
+  type SasPreview,
+} from "../lib/sas";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { getDb } from "./db/client";
+import { sasDocuments, user } from "./db/schema";
+import { openAiErrorMessage } from "./openai-errors";
+import { purgeExpired } from "./purge";
+import { getOpenAiConfig } from "./settings";
 import { loadTable, updateTable } from "./correspondance";
 import { dataDir } from "./data-dir";
 import { UnsupportedFormatError } from "./documents";
@@ -21,6 +35,7 @@ import { readDocument } from "./ocr";
 // de correspondance (chiffrée) et la version étiquetée validée sont enregistrées.
 
 type Pending = {
+  bytes: Uint8Array; // fichier d'origine, gardé en mémoire pour « Stocker seulement »
   text: string;
   author: string;
   fileName: string;
@@ -142,6 +157,7 @@ export async function receiveDocument(fileName: string, bytes: Uint8Array) {
   }
   const id = randomUUID();
   const p: Pending = {
+    bytes,
     text: doc.text,
     author: doc.author,
     fileName,
@@ -203,6 +219,79 @@ export function forgetDocument(id: string) {
   pending.delete(id);
 }
 
+// « Stocker seulement » : la relecture est validée (table mise à jour, contrôle de fuite), puis le
+// fichier d'origine et sa version étiquetée sont enregistrés dans la base locale. Rien ne part vers l'IA.
+export async function storeDocument(id: string, choices: ReviewChoices, userId: string) {
+  const p = get(id);
+  const preview = await updateTable((table) => {
+    const result = buildPreview(id, p, table, choices);
+    if (result.leaks.length) {
+      throw new Error(`Données encore visibles : ${result.leaks.join(", ")}. Masquez-les avant de stocker.`);
+    }
+    return result;
+  });
+  const db = await getDb();
+  const [row] = await db
+    .insert(sasDocuments)
+    .values({
+      fileName: p.fileName,
+      fileData: p.bytes,
+      docType: preview.docType,
+      labeledText: preview.labeledText,
+      createdBy: userId,
+    })
+    .returning({ id: sasDocuments.id });
+  pending.delete(id);
+  return { ...preview, storedId: row?.id ?? "" };
+}
+
+const isDocType = (t: string): t is DocType => t in DOC_TYPES;
+
+export async function listStoredDocuments() {
+  await purgeExpired();
+  const db = await getDb();
+  const rows = await db
+    .select({
+      id: sasDocuments.id,
+      fileName: sasDocuments.fileName,
+      docType: sasDocuments.docType,
+      createdAt: sasDocuments.createdAt,
+      author: user.name,
+    })
+    .from(sasDocuments)
+    .leftJoin(user, eq(user.id, sasDocuments.createdBy))
+    .where(isNull(sasDocuments.deletedAt))
+    .orderBy(desc(sasDocuments.createdAt))
+    .limit(200);
+  return rows.map((r) => ({
+    ...r,
+    docType: isDocType(r.docType) ? r.docType : ("autre" as DocType),
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+// Version étiquetée d'un document stocké, pour une nouvelle demande à l'IA sans nouveau dépôt.
+export async function storedForAi(id: string) {
+  const db = await getDb();
+  const [row] = await db
+    .select({ labeledText: sasDocuments.labeledText, docType: sasDocuments.docType, fileName: sasDocuments.fileName })
+    .from(sasDocuments)
+    .where(and(eq(sasDocuments.id, id), isNull(sasDocuments.deletedAt)));
+  if (!row) throw new Error("Document introuvable (ou dans la corbeille).");
+  return { ...row, docType: isDocType(row.docType) ? row.docType : ("autre" as DocType) };
+}
+
+// Classement corrigé à la main (document rangé dans le mauvais dossier).
+export async function moveStoredDocument(id: string, docType: DocType) {
+  const db = await getDb();
+  await db.update(sasDocuments).set({ docType }).where(and(eq(sasDocuments.id, id), isNull(sasDocuments.deletedAt)));
+}
+
+export async function trashStoredDocument(id: string) {
+  const db = await getDb();
+  await db.update(sasDocuments).set({ deletedAt: new Date() }).where(eq(sasDocuments.id, id));
+}
+
 // Nouveau document (avenant, contrat pour un autre salarié) : valeur actuelle de chaque étiquette
 // présente dans la réponse, pour que l'utilisatrice la garde ou la remplace avant l'export Word.
 // Ces valeurs ne vont qu'au navigateur local, jamais vers l'IA.
@@ -216,6 +305,44 @@ export async function labelValues(text: string) {
     if (!entry) return [];
     return [{ label, kind: entry.kind, value: label.endsWith("_NOM") ? (entry.surname ?? entry.value) : entry.value }];
   });
+}
+
+// Envoi direct à OpenAI : seulement la demande et le texte étiqueté validé. Dernier contrôle avant
+// l'envoi : aucune valeur connue de la table ne doit y figurer en clair. La réponse est restaurée
+// sur place (les vrais noms ne reviennent que vers le navigateur local).
+const SYSTEM_PROMPT = `Tu es l'assistant de Signarama Montpellier, agence de signalétique d'entreprise.
+Tu reçois des documents pseudonymisés : les étiquettes entre crochets ([PERSONNE_1], [ENTREPRISE_2], [SIRET_1]…) remplacent des données confidentielles.
+Reprends-les exactement telles quelles dans ta réponse, sans jamais chercher à deviner ce qu'elles cachent.
+Réponds en français, de façon claire et structurée (titres, listes), sans tableau Markdown.`;
+
+export async function askAi(labeledText: string, request: string) {
+  const table = await loadTable();
+  const leaks = findLeaks(labeledText, table);
+  if (leaks.length) {
+    throw new Error(`Envoi bloqué : données visibles dans le texte (${leaks.join(", ")}). Revalidez le document.`);
+  }
+  const { apiKey, model } = await getOpenAiConfig();
+  if (!apiKey) {
+    throw new Error("Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle.");
+  }
+  const { default: OpenAI } = await import("openai");
+  const client = new OpenAI({ apiKey, timeout: 180_000, maxRetries: 1 });
+  let answer: string;
+  try {
+    const response = await client.responses.create({
+      model,
+      store: false, // OpenAI ne conserve pas la réponse
+      input: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: buildClaudeMessage(request, labeledText) },
+      ],
+    });
+    answer = response.output_text?.trim() ?? "";
+  } catch (error) {
+    throw new Error(openAiErrorMessage(error, model));
+  }
+  if (!answer) throw new Error("Réponse vide de l'IA : réessayez.");
+  return { answer, ...(await restoreAnswer(answer)) };
 }
 
 // Restauration de la réponse de l'IA : étiquettes reconnues remplacées, inconnues signalées.

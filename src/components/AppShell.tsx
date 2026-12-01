@@ -12,6 +12,7 @@ const nav = [
   { to: "/rh", label: "RH", adminOnly: false },
   { to: "/contrats", label: "Contrats", adminOnly: false },
   { to: "/devis", label: "Devis", adminOnly: false },
+  { to: "/documents", label: "Documents", adminOnly: false },
   { to: "/utilisateurs", label: "Utilisateurs", adminOnly: true },
   { to: "/parametres", label: "Paramètres", adminOnly: true },
 ] as const;
