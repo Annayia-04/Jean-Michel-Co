@@ -1,0 +1,14 @@
+name: Garde-fous
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  donnees-reelles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Aucun fichier de données réelles ni secret
+        run: sh scripts/check-no-real-data.sh --all
+      - name: AGENTS.md et CLAUDE.md présents
+        run: test -f AGENTS.md && grep -q '@AGENTS.md' CLAUDE.md

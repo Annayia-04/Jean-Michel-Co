@@ -1,0 +1,35 @@
+# --- Données réelles du client (JAMAIS dans git) ---
+donnees-reelles/
+mapping/
+*.mapping.*
+*mapping*.json
+*correspondance*
+secrets/
+Mon-Kit*/
+CV-candidats_source-client/
+Contrats_source-client/
+*.pdf
+*.docx
+*.xlsx
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Réglages locaux des outils IA ---
+.claude/settings.local.json
+.codex/local*
+.cursor/local*
+
+# --- Divers ---
+__pycache__/
+*.pyc
+node_modules/
+.venv/
+.DS_Store
+*.log
+dist/
+build/
