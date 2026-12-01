@@ -6,6 +6,7 @@ import { stageLabels, type CandidateStage } from "@/lib/pipeline";
 import { roleLabels } from "@/lib/user-schema";
 
 const nav = [
+  { to: "/sas", label: "Sas IA", adminOnly: false },
   { to: "/", label: "Campagnes", adminOnly: false },
   { to: "/import", label: "Réception des CV", adminOnly: false },
   { to: "/historique", label: "Historique", adminOnly: false },

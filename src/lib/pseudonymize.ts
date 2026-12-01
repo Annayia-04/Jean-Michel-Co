@@ -26,6 +26,7 @@ export const KINDS = [
   "IMMATRICULATION",
   "REFERENCE",
   "INITIALES",
+  "AUTRE",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 

@@ -1,0 +1,507 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { AppShell } from "@/components/AppShell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { sasForget, sasPreview, sasReceive, sasRestore, sasValidate } from "@/functions/sas";
+import { CV_ACCEPT, CV_FORMATS_LABEL, MAX_FILE_MB } from "@/lib/candidate-types";
+import type { Kind } from "@/lib/pseudonymize";
+import {
+  DOC_TYPES,
+  KIND_LABELS,
+  KIND_ORDER,
+  MANUAL_KINDS,
+  PROMPTS,
+  buildClaudeMessage,
+  type DocType,
+  type SasPreview,
+} from "@/lib/sas";
+
+export const Route = createFileRoute("/sas")({
+  head: () => ({
+    meta: [
+      { name: "description", content: "Sas : utilisez l'IA sur vos documents sans exposer les noms de personnes ou d'entreprises." },
+    ],
+  }),
+  component: SasPage,
+});
+
+type Step = "depot" | "relecture" | "demande" | "restitution";
+type Restored = { restored: string; replaced: number; unknown: string[]; alreadyClear: number };
+
+const STEPS: { id: Step; label: string }[] = [
+  { id: "depot", label: "Déposer" },
+  { id: "relecture", label: "Vérifier" },
+  { id: "demande", label: "Demander à l'IA" },
+  { id: "restitution", label: "Restaurer" },
+];
+
+const REVIEW_TARGET_S = 120;
+
+function duration(seconds: number) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m ? `${m} min ${String(s).padStart(2, "0")} s` : `${s} s`;
+}
+
+const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+
+function SasPage() {
+  const [step, setStep] = useState<Step>("depot");
+  const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [preview, setPreview] = useState<SasPreview | null>(null);
+  const [keep, setKeep] = useState<string[]>([]);
+  const [manual, setManual] = useState<{ kind: Kind; value: string }[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const [docType, setDocType] = useState<DocType>("autre");
+  const [newTerm, setNewTerm] = useState("");
+  const [newKind, setNewKind] = useState<Kind>("PERSONNE");
+  const [reviewStart, setReviewStart] = useState(0);
+  const [taskStart, setTaskStart] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const [reviewSeconds, setReviewSeconds] = useState(0);
+  const [validatedText, setValidatedText] = useState("");
+  const [promptId, setPromptId] = useState<string>("resume");
+  const [request, setRequest] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [restored, setRestored] = useState<Restored | null>(null);
+  const [taskSeconds, setTaskSeconds] = useState(0);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+
+  // Chronomètre de la relecture (objectif : moins de 2 minutes).
+  useEffect(() => {
+    if (step !== "relecture") return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [step]);
+
+  const prompts = useMemo(() => PROMPTS.filter((p) => (p.types as readonly string[]).includes(docType)), [docType]);
+  useEffect(() => {
+    const first = prompts.find((p) => p.id === promptId) ?? prompts[0];
+    if (first) {
+      setPromptId(first.id);
+      setRequest(first.text);
+    }
+    // Seul le changement de type de document doit réinitialiser la demande.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prompts]);
+
+  function reset() {
+    if (preview && step === "relecture") void sasForget({ data: { id: preview.id } });
+    setStep("depot");
+    setPreview(null);
+    setKeep([]);
+    setManual([]);
+    setDismissed([]);
+    setValidatedText("");
+    setAnswer("");
+    setRestored(null);
+  }
+
+  async function receive(file: File | undefined) {
+    if (!file) return;
+    if (file.size > MAX_FILE_MB * 1024 * 1024) {
+      toast.error(`Fichier trop lourd (${MAX_FILE_MB} Mo maximum).`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const p = await sasReceive({ data: form });
+      setPreview(p);
+      setDocType(p.docType);
+      setKeep([]);
+      setManual([]);
+      setDismissed([]);
+      setTaskStart(Date.now());
+      setReviewStart(Date.now());
+      setNow(Date.now());
+      setStep("relecture");
+      setTimeout(() => reviewHeading.current?.focus(), 50);
+    } catch (e) {
+      toast.error(errorText(e, "Lecture du fichier impossible."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refresh(next: { keep?: string[]; manual?: { kind: Kind; value: string }[]; docType?: DocType }) {
+    if (!preview) return;
+    const k = next.keep ?? keep;
+    const m = next.manual ?? manual;
+    const d = next.docType ?? docType;
+    setKeep(k);
+    setManual(m);
+    setDocType(d);
+    try {
+      setPreview(await sasPreview({ data: { id: preview.id, keep: k, manual: m, docType: d } }));
+    } catch (e) {
+      toast.error(errorText(e, "Mise à jour impossible."));
+    }
+  }
+
+  function toggleGroup(originals: string[], masked: boolean) {
+    void refresh({ keep: masked ? keep.filter((k) => !originals.includes(k)) : [...keep, ...originals] });
+  }
+
+  function addTerm(value: string, kind: Kind) {
+    const v = value.trim();
+    if (v.length < 2) return;
+    void refresh({ manual: [...manual, { kind, value: v }], keep: keep.filter((k) => k !== v) });
+    setNewTerm("");
+  }
+
+  async function validate() {
+    if (!preview) return;
+    setBusy(true);
+    try {
+      const v = await sasValidate({ data: { id: preview.id, keep, manual, docType } });
+      setReviewSeconds(Math.round((Date.now() - reviewStart) / 1000));
+      setValidatedText(v.labeledText);
+      setStep("demande");
+    } catch (e) {
+      toast.error(errorText(e, "Validation impossible."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyForClaude() {
+    if (!request.trim()) {
+      toast.error("Écrivez votre demande avant de copier.");
+      return;
+    }
+    await navigator.clipboard.writeText(buildClaudeMessage(request, validatedText));
+    toast.success("Copié : collez-le dans Claude, puis revenez coller sa réponse ici.");
+  }
+
+  async function restoreNames() {
+    setBusy(true);
+    try {
+      const r = await sasRestore({ data: { text: answer } });
+      setRestored(r);
+      setTaskSeconds(Math.round((Date.now() - taskStart) / 1000));
+      setStep("restitution");
+    } catch (e) {
+      toast.error(errorText(e, "Restauration impossible."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function download() {
+    if (!restored) return;
+    const blob = new Blob([restored.restored], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(preview?.fileName ?? "document").replace(/\.[^.]+$/, "")} - reponse IA.txt`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  const elapsed = Math.max(0, Math.round((now - reviewStart) / 1000));
+  const suspects = (preview?.suspects ?? []).filter((s) => !dismissed.includes(s));
+  const stepIndex = STEPS.findIndex((s) => s.id === step);
+
+  return (
+    <AppShell>
+      <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">Sas IA</h1>
+      <p className="mt-3 max-w-2xl text-muted-foreground">
+        Utilisez l'IA sur vos contrats, devis ou CV sans lui confier de noms : les personnes et les entreprises sont
+        remplacées par des étiquettes, vous vérifiez, puis les vrais noms reviennent dans la réponse. Le document
+        d'origine ne quitte pas cet ordinateur.
+      </p>
+
+      <ol className="mt-8 flex flex-wrap gap-2" aria-label="Étapes">
+        {STEPS.map((s, i) => (
+          <li
+            key={s.id}
+            aria-current={i === stepIndex ? "step" : undefined}
+            className={`rounded-full border px-3 py-1 text-sm ${i === stepIndex ? "border-primary bg-primary text-primary-foreground" : i < stepIndex ? "border-primary/40 text-primary" : "border-border text-muted-foreground"}`}
+          >
+            {i + 1}. {s.label}
+          </li>
+        ))}
+      </ol>
+
+      {step === "depot" && (
+        <section aria-labelledby="depot-title" className="mt-6 rounded-lg border border-border bg-card p-6">
+          <h2 id="depot-title" className="font-display text-2xl font-semibold">Déposer un document</h2>
+          <label
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              void receive(e.dataTransfer.files[0]);
+            }}
+            className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-10 text-center transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${dragging ? "border-primary bg-primary/5" : "border-border hover:bg-secondary/60"}`}
+          >
+            <input
+              type="file"
+              accept={CV_ACCEPT}
+              className="sr-only"
+              disabled={busy}
+              onChange={(e) => {
+                void receive(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <span className="font-display text-lg">{busy ? "Lecture et étiquetage…" : "Déposez un contrat, un devis ou un CV"}</span>
+            <span className="mt-1 text-sm text-muted-foreground">
+              {CV_FORMATS_LABEL} · {MAX_FILE_MB} Mo maximum · ou cliquez pour parcourir
+            </span>
+          </label>
+        </section>
+      )}
+
+      {step === "relecture" && preview && (
+        <section aria-labelledby="relecture-title" className="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+          <div className="rounded-lg border border-border bg-card p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="relecture-title" ref={reviewHeading} tabIndex={-1} className="font-display text-2xl font-semibold focus:outline-none">
+                  Vérifiez ce qui sera masqué
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">{preview.fileName}</p>
+              </div>
+              <p
+                className={`rounded-md px-3 py-1 font-mono text-sm ${elapsed <= REVIEW_TARGET_S ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}
+                aria-label={`Temps de relecture : ${duration(elapsed)}`}
+              >
+                ⏱ {duration(elapsed)}
+              </p>
+            </div>
+
+            <label className="mt-4 block text-sm font-medium" htmlFor="doc-type">Type de document</label>
+            <select
+              id="doc-type"
+              value={docType}
+              onChange={(e) => void refresh({ docType: e.target.value as DocType })}
+              className="mt-1 flex h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              {Object.entries(DOC_TYPES).map(([id, label]) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+
+            {preview.author && (
+              <p className="mt-4 rounded-md bg-secondary px-3 py-2 text-sm">
+                Auteur indiqué dans les propriétés du fichier : <strong>{preview.author}</strong>. Il est recherché et
+                masqué dans le texte ; seul le texte part vers l'IA, jamais le fichier.
+              </p>
+            )}
+
+            <p className="mt-4 text-sm text-muted-foreground">
+              Décochez un élément masqué à tort. Chaque étiquette remplace toujours la même personne ou entreprise.
+            </p>
+            {KIND_ORDER.filter((k) => preview.groups.some((g) => g.kind === k)).map((kind) => (
+              <fieldset key={kind} className="mt-4">
+                <legend className="text-sm font-semibold">{KIND_LABELS[kind]}</legend>
+                <ul className="mt-1 divide-y divide-border rounded-md border border-border">
+                  {preview.groups
+                    .filter((g) => g.kind === kind)
+                    .map((g) => (
+                      <li key={g.label} className="flex items-center gap-3 px-3 py-2 text-sm">
+                        <input
+                          type="checkbox"
+                          id={`g-${g.label}`}
+                          checked
+                          onChange={() => toggleGroup(g.originals, false)}
+                          className="size-4 accent-primary"
+                        />
+                        <label htmlFor={`g-${g.label}`} className="flex flex-1 flex-wrap items-baseline gap-x-3">
+                          <span className="font-medium">{g.originals.join(" / ")}</span>
+                          <span className="font-mono text-xs text-muted-foreground">[{g.label}]</span>
+                        </label>
+                        <span className="text-xs text-muted-foreground">×{g.count}</span>
+                      </li>
+                    ))}
+                </ul>
+              </fieldset>
+            ))}
+            {keep.length > 0 && (
+              <div className="mt-4 text-sm">
+                <p className="font-semibold">Laissés en clair</p>
+                <ul className="mt-1 flex flex-wrap gap-2">
+                  {keep.map((k) => (
+                    <li key={k}>
+                      <button
+                        type="button"
+                        onClick={() => toggleGroup([k], true)}
+                        className="rounded-full border border-border px-3 py-0.5 hover:bg-secondary"
+                        aria-label={`Masquer à nouveau ${k}`}
+                      >
+                        {k} ↺
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <details className="mt-6 rounded-md border border-border">
+              <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Voir le texte qui sera envoyé</summary>
+              <pre className="max-h-96 overflow-auto whitespace-pre-wrap border-t border-border p-3 text-xs">{preview.labeledText}</pre>
+            </details>
+          </div>
+
+          <aside className="flex flex-col gap-6">
+            <div className="rounded-lg border border-border bg-card p-6">
+              <h3 className="font-display text-lg font-semibold">Un oubli ?</h3>
+              <p className="mt-1 text-sm text-muted-foreground">Le terme sera masqué ici et dans tous vos documents suivants.</p>
+              <form
+                className="mt-3 flex flex-col gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addTerm(newTerm, newKind);
+                }}
+              >
+                <label className="sr-only" htmlFor="new-term">Terme à masquer</label>
+                <Input id="new-term" value={newTerm} onChange={(e) => setNewTerm(e.target.value)} placeholder="Nom, entreprise, référence…" />
+                <div className="flex gap-2">
+                  <label className="sr-only" htmlFor="new-kind">Type</label>
+                  <select
+                    id="new-kind"
+                    value={newKind}
+                    onChange={(e) => setNewKind(e.target.value as Kind)}
+                    className="h-9 flex-1 rounded-md border border-input bg-transparent px-2 text-sm"
+                  >
+                    {MANUAL_KINDS.map((m) => (
+                      <option key={m.kind} value={m.kind}>{m.label}</option>
+                    ))}
+                  </select>
+                  <Button type="submit" variant="secondary">Masquer</Button>
+                </div>
+              </form>
+            </div>
+
+            <div className="rounded-lg border border-border bg-card p-6">
+              <h3 className="font-display text-lg font-semibold">Mots à vérifier</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Mots avec une majuscule qui n'ont pas été masqués. Un nom de personne ou d'entreprise ? Masquez-le.
+              </p>
+              {suspects.length === 0 ? (
+                <p className="mt-3 text-sm">Aucun mot suspect.</p>
+              ) : (
+                <ul className="mt-3 flex flex-col gap-2">
+                  {suspects.map((w) => (
+                    <li key={w} className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="flex-1 font-medium">{w}</span>
+                      <Button size="sm" variant="outline" onClick={() => addTerm(w, "PERSONNE")}>Personne</Button>
+                      <Button size="sm" variant="outline" onClick={() => addTerm(w, "ENTREPRISE")}>Entreprise</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setDismissed([...dismissed, w])} aria-label={`${w} peut rester visible`}>
+                        OK
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="rounded-lg border border-border bg-card p-6">
+              {preview.leaks.length > 0 && (
+                <p role="alert" className="mb-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  Encore visible dans le texte : {preview.leaks.join(", ")}. Masquez-le avant de continuer.
+                </p>
+              )}
+              <Button className="w-full" disabled={busy || preview.leaks.length > 0} onClick={() => void validate()}>
+                Valider la version étiquetée
+              </Button>
+              <Button className="mt-2 w-full" variant="ghost" onClick={reset}>Abandonner ce document</Button>
+            </div>
+          </aside>
+        </section>
+      )}
+
+      {step === "demande" && (
+        <section aria-labelledby="demande-title" className="mt-6 rounded-lg border border-border bg-card p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 id="demande-title" className="font-display text-2xl font-semibold">Demandez à l'IA</h2>
+            <p className={`rounded-md px-3 py-1 text-sm ${reviewSeconds <= REVIEW_TARGET_S ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+              Relu en {duration(reviewSeconds)}
+            </p>
+          </div>
+          <label className="mt-4 block text-sm font-medium" htmlFor="prompt">Demande prête à l'emploi</label>
+          <select
+            id="prompt"
+            value={promptId}
+            onChange={(e) => {
+              setPromptId(e.target.value);
+              setRequest(PROMPTS.find((p) => p.id === e.target.value)?.text ?? "");
+            }}
+            className="mt-1 flex h-9 w-full max-w-md rounded-md border border-input bg-transparent px-3 text-sm shadow-sm"
+          >
+            {prompts.map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </select>
+          <label className="mt-4 block text-sm font-medium" htmlFor="request">Votre demande (modifiable)</label>
+          <Textarea id="request" rows={5} value={request} onChange={(e) => setRequest(e.target.value)} className="mt-1" />
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button onClick={() => void copyForClaude()}>1. Copier pour Claude</Button>
+            <Button variant="outline" asChild>
+              <a href="https://claude.ai/new" target="_blank" rel="noreferrer">2. Ouvrir Claude</a>
+            </Button>
+          </div>
+
+          <label className="mt-8 block text-sm font-medium" htmlFor="answer">3. Collez ici la réponse de Claude</label>
+          <Textarea id="answer" rows={10} value={answer} onChange={(e) => setAnswer(e.target.value)} className="mt-1 font-mono text-xs" />
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button disabled={busy || !answer.trim()} onClick={() => void restoreNames()}>Remettre les vrais noms</Button>
+            <Button variant="ghost" onClick={reset}>Nouveau document</Button>
+          </div>
+        </section>
+      )}
+
+      {step === "restitution" && restored && (
+        <section aria-labelledby="restitution-title" className="mt-6 rounded-lg border border-border bg-card p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 id="restitution-title" className="font-display text-2xl font-semibold">Réponse avec les vrais noms</h2>
+            <p className="rounded-md bg-secondary px-3 py-1 text-sm">
+              Tâche complète en {duration(taskSeconds)} · relecture {duration(reviewSeconds)}
+            </p>
+          </div>
+          <p className="mt-2 text-sm text-muted-foreground" aria-live="polite">
+            {restored.replaced} étiquette{restored.replaced > 1 ? "s" : ""} remplacée{restored.replaced > 1 ? "s" : ""}.
+            {restored.unknown.length > 0 && ` Inconnues (laissées telles quelles) : ${restored.unknown.join(", ")}.`}
+          </p>
+          <div className="mt-4 max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background p-4 text-sm">
+            {restored.restored}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Ce texte contient de nouveau des données confidentielles : ne le recollez pas dans une IA.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Button
+              onClick={() => {
+                void navigator.clipboard.writeText(restored.restored);
+                toast.success("Réponse copiée.");
+              }}
+            >
+              Copier
+            </Button>
+            <Button variant="outline" onClick={download}>Télécharger (.txt)</Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setStep("demande");
+                setRestored(null);
+              }}
+            >
+              Autre demande sur ce document
+            </Button>
+            <Button variant="ghost" onClick={reset}>Nouveau document</Button>
+          </div>
+        </section>
+      )}
+    </AppShell>
+  );
+}

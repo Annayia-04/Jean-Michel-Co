@@ -1,0 +1,58 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { MAX_FILE_MB } from "@/lib/candidate-types";
+import { KINDS } from "@/lib/pseudonymize";
+import { DOC_TYPES } from "@/lib/sas";
+import {
+  forgetDocument,
+  previewDocument,
+  receiveDocument,
+  restoreAnswer,
+  validateDocument,
+} from "@/server/sas";
+import { requireUser } from "./auth";
+
+const choicesSchema = z.object({
+  id: z.string().uuid(),
+  keep: z.array(z.string().trim().min(1).max(200)).max(200),
+  manual: z
+    .array(z.object({ kind: z.enum(KINDS), value: z.string().trim().min(2).max(200) }))
+    .max(200),
+  docType: z.enum(Object.keys(DOC_TYPES) as [keyof typeof DOC_TYPES, ...(keyof typeof DOC_TYPES)[]]).optional(),
+});
+
+export const sasReceive = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator((data: unknown) => {
+    if (!(data instanceof FormData)) throw new Error("Dépôt invalide.");
+    return data;
+  })
+  .handler(async ({ data }) => {
+    const file = data.get("file");
+    if (!(file instanceof File)) throw new Error("Aucun fichier reçu.");
+    if (file.size > MAX_FILE_MB * 1024 * 1024) throw new Error(`Fichier trop lourd (${MAX_FILE_MB} Mo maximum).`);
+    return receiveDocument(file.name, new Uint8Array(await file.arrayBuffer()));
+  });
+
+export const sasPreview = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(choicesSchema)
+  .handler(({ data }) => previewDocument(data.id, data));
+
+export const sasValidate = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(choicesSchema)
+  .handler(({ data }) => validateDocument(data.id, data));
+
+export const sasForget = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(({ data }) => {
+    forgetDocument(data.id);
+    return { ok: true };
+  });
+
+export const sasRestore = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ text: z.string().min(1, "Collez la réponse de l'IA.").max(200_000) }))
+  .handler(({ data }) => restoreAnswer(data.text));

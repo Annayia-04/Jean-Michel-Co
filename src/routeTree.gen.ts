@@ -16,6 +16,7 @@ import { Route as HistoriqueRouteImport } from './routes/historique'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as MonCompteRouteImport } from './routes/mon-compte'
 import { Route as ParametresRouteImport } from './routes/parametres'
+import { Route as SasRouteImport } from './routes/sas'
 import { Route as UtilisateursRouteImport } from './routes/utilisateurs'
 import { Route as CampagnesIdRouteImport } from './routes/campagnes.$id'
 import { Route as CandidatsIdRouteImport } from './routes/candidats.$id'
@@ -58,6 +59,11 @@ const MonCompteRoute = MonCompteRouteImport.update({
 const ParametresRoute = ParametresRouteImport.update({
   id: '/parametres',
   path: '/parametres',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SasRoute = SasRouteImport.update({
+  id: '/sas',
+  path: '/sas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UtilisateursRoute = UtilisateursRouteImport.update({
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
   '/parametres': typeof ParametresRoute
+  '/sas': typeof SasRoute
   '/utilisateurs': typeof UtilisateursRoute
   '/campagnes/$id': typeof CampagnesIdRoute
   '/candidats/$id': typeof CandidatsIdRoute
@@ -126,6 +133,7 @@ export interface FileRoutesByTo {
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
   '/parametres': typeof ParametresRoute
+  '/sas': typeof SasRoute
   '/utilisateurs': typeof UtilisateursRoute
   '/campagnes/$id': typeof CampagnesIdRoute
   '/candidats/$id': typeof CandidatsIdRoute
@@ -144,6 +152,7 @@ export interface FileRoutesById {
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
   '/parametres': typeof ParametresRoute
+  '/sas': typeof SasRoute
   '/utilisateurs': typeof UtilisateursRoute
   '/campagnes/$id': typeof CampagnesIdRoute
   '/candidats/$id': typeof CandidatsIdRoute
@@ -163,6 +172,7 @@ export interface FileRouteTypes {
     | '/import'
     | '/mon-compte'
     | '/parametres'
+    | '/sas'
     | '/utilisateurs'
     | '/campagnes/$id'
     | '/candidats/$id'
@@ -180,6 +190,7 @@ export interface FileRouteTypes {
     | '/import'
     | '/mon-compte'
     | '/parametres'
+    | '/sas'
     | '/utilisateurs'
     | '/campagnes/$id'
     | '/candidats/$id'
@@ -197,6 +208,7 @@ export interface FileRouteTypes {
     | '/import'
     | '/mon-compte'
     | '/parametres'
+    | '/sas'
     | '/utilisateurs'
     | '/campagnes/$id'
     | '/candidats/$id'
@@ -215,6 +227,7 @@ export interface RootRouteChildren {
   ImportRoute: typeof ImportRoute
   MonCompteRoute: typeof MonCompteRoute
   ParametresRoute: typeof ParametresRoute
+  SasRoute: typeof SasRoute
   UtilisateursRoute: typeof UtilisateursRoute
   CampagnesIdRoute: typeof CampagnesIdRoute
   CandidatsIdRoute: typeof CandidatsIdRoute
@@ -274,6 +287,13 @@ declare module '@tanstack/react-router' {
       path: '/parametres'
       fullPath: '/parametres'
       preLoaderRoute: typeof ParametresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sas': {
+      id: '/sas'
+      path: '/sas'
+      fullPath: '/sas'
+      preLoaderRoute: typeof SasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/utilisateurs': {
@@ -343,6 +363,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportRoute: ImportRoute,
   MonCompteRoute: MonCompteRoute,
   ParametresRoute: ParametresRoute,
+  SasRoute: SasRoute,
   UtilisateursRoute: UtilisateursRoute,
   CampagnesIdRoute: CampagnesIdRoute,
   CandidatsIdRoute: CandidatsIdRoute,
