@@ -37,6 +37,24 @@ function DevisPage() {
             type: "devis",
             demande: "vigilance",
           },
+          {
+            title: "Analyser un contrat d'assurance",
+            text: "Décennale, mutuelle, multirisque : garanties, exclusions, franchises et risques de non-couverture.",
+            type: "assurance",
+            demande: "assurance",
+          },
+          {
+            title: "Analyser un accord de confidentialité",
+            text: "Ce que couvre le NDA, sa durée, ses sanctions, et si vous pouvez confier ces informations à une IA.",
+            type: "nda",
+            demande: "nda",
+          },
+          {
+            title: "Vérifier une facture",
+            text: "Totaux, mentions obligatoires, échéance et pénalités : les anomalies à signaler au fournisseur.",
+            type: "facture",
+            demande: "facture",
+          },
         ]}
       />
       <p className="mt-6 text-sm text-muted-foreground">
