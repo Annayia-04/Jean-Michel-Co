@@ -135,6 +135,13 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        // Le micro pour la dictée. WebView2 demande l'autorisation à chaque enregistrement :
+        // sans cette réponse, `getUserMedia` est refusé et le bouton reste sans effet. On
+        // n'accorde que le micro — caméra, géolocalisation, notifications restent au défaut.
+        .on_permission_request(|_, demande| match demande {
+            tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
+            _ => tauri::webview::PermissionResponse::Default,
+        })
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
             // Le verrou reste ouvert toute la vie du processus : on le confie à l'application.
