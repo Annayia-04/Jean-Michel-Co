@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Coque } from "@/components/jm/Coque";
+import { VisiteReglages } from "@/components/jm/VisiteReglages";
 import { CriterionDialog } from "@/components/CampaignDialogs";
 import {
   AlertDialog,
@@ -148,6 +149,8 @@ function SettingsPage() {
         <SecuriteSection settings={settings} />
         {demoAvailable && <DemoSection />}
       </div>
+
+      <VisiteReglages />
     </Coque>
   );
 }
