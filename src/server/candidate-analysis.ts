@@ -11,8 +11,6 @@ import { analyzeCv, type AnalysisOutcome } from "./analyze";
 import { getDb, type Db } from "./db/client";
 import { campaigns, candidates, criteria } from "./db/schema";
 import { logEvent } from "./events";
-import { openAiErrorMessage } from "./openai-errors";
-import { getOpenAiConfig } from "./settings";
 
 async function campaignWithCriteria(db: Db, campaignId: string) {
   const [campaign] = await db
@@ -115,7 +113,8 @@ export async function analyzeCandidateById(
     return { score: outcome.score };
   } catch (error) {
     console.error(error);
-    const message = openAiErrorMessage(error, (await getOpenAiConfig()).model);
+    // Les erreurs de l'IA arrivent déjà rédigées en français (src/server/llm.ts).
+    const message = error instanceof Error && error.message ? error.message : "Erreur inconnue.";
     await db
       .update(candidates)
       .set({ status: "erreur", error: message.slice(0, 500) })
@@ -152,8 +151,9 @@ export async function reanalyzeCandidateById(id: string, actorId: string | null)
     outcome = await analyzeCv(row.maskedText, campaign, campaignCriteria);
   } catch (error) {
     console.error(error);
-    const { model } = await getOpenAiConfig();
-    throw new Error(`La réanalyse a échoué : ${openAiErrorMessage(error, model)}`);
+    throw new Error(
+      `La réanalyse a échoué : ${error instanceof Error && error.message ? error.message : "erreur inconnue"}`,
+    );
   }
   await db
     .update(candidates)

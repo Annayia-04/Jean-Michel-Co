@@ -13,8 +13,9 @@ import {
 import { getDb } from "@/server/db/client";
 import { campaigns, user } from "@/server/db/schema";
 import { logEvent } from "@/server/events";
+import { ollamaNetworkMessage, ollamaStatusMessage } from "@/server/llm";
 import {
-  getOpenAiConfig,
+  getAiConfig,
   getPublicSettings,
   getStoredSettings,
   patchSection,
@@ -63,17 +64,27 @@ async function computeSetup(): Promise<SetupItem[]> {
   const nWithout2fa = without2fa?.n ?? 0;
   const nLabelled = labelled?.n ?? 0;
   return [
-    {
-      id: "ia",
-      label: "Clé OpenAI enregistrée et testée",
-      done: pub.ia.apiKey.set && !!s.ia.lastTest?.ok,
-      detail: !pub.ia.apiKey.set
-        ? "Aucune clé enregistrée."
-        : s.ia.lastTest?.ok
-          ? `Modèle ${s.ia.model} joignable.`
-          : "Cliquez sur « Tester » pour vérifier la clé.",
-      section: "ia",
-    },
+    s.ia.provider === "ollama"
+      ? {
+          id: "ia",
+          label: "Modèle local (Ollama) installé et testé",
+          done: !!s.ia.lastTest?.ok,
+          detail: s.ia.lastTest?.ok
+            ? `Modèle ${s.ia.ollamaModel} prêt sur cet ordinateur.`
+            : "Cliquez sur « Tester » pour vérifier Ollama.",
+          section: "ia",
+        }
+      : {
+          id: "ia",
+          label: "Clé OpenAI enregistrée et testée",
+          done: pub.ia.apiKey.set && !!s.ia.lastTest?.ok,
+          detail: !pub.ia.apiKey.set
+            ? "Aucune clé enregistrée."
+            : s.ia.lastTest?.ok
+              ? `Modèle ${s.ia.model} joignable.`
+              : "Cliquez sur « Tester » pour vérifier la clé.",
+          section: "ia",
+        },
     {
       id: "criteres",
       label: "Critères par défaut vérifiés (diplômes, équivalences)",
@@ -154,23 +165,59 @@ export const saveIa = createServerFn({ method: "POST" })
       : data.apiKey
         ? sealSecret(data.apiKey, true)
         : current.apiKey;
+    const changed =
+      keyChanged ||
+      data.provider !== current.provider ||
+      data.model !== current.model ||
+      data.ollamaUrl !== current.ollamaUrl ||
+      data.ollamaModel !== current.ollamaModel;
     await writeSection(
       "ia",
       {
+        provider: data.provider,
         model: data.model,
         apiKey,
-        // Un nouveau modèle ou une nouvelle clé doivent être testés à nouveau.
-        lastTest: keyChanged || data.model !== current.model ? null : current.lastTest,
+        ollamaUrl: data.ollamaUrl,
+        ollamaModel: data.ollamaModel,
+        // Un autre fournisseur, modèle, adresse ou clé doivent être testés à nouveau.
+        lastTest: changed ? null : current.lastTest,
       },
       context.user.id,
     );
     await logSettings("ia", context.user.id);
   });
 
-export const testOpenAi = createServerFn({ method: "POST" })
+// Modèle local : Ollama répond-il, et le modèle est-il installé ? Aucun texte n'est envoyé.
+async function testOllama(url: string, model: string) {
+  try {
+    const response = await fetch(new URL("/api/tags", url), {
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) {
+      return { ok: false, message: ollamaStatusMessage(response.status, undefined, model) };
+    }
+    const data = (await response.json()) as { models?: { name?: string }[] };
+    const names = (data.models ?? []).map((m) => m.name ?? "");
+    // « mistral » désigne « mistral:latest » dans Ollama.
+    const installed = names.some((n) => n === model || n === `${model}:latest`);
+    return installed
+      ? { ok: true, message: `Ollama répond, modèle ${model} installé sur cet ordinateur.` }
+      : { ok: false, message: ollamaStatusMessage(404, undefined, model) };
+  } catch (error) {
+    return { ok: false, message: ollamaNetworkMessage(error, url) };
+  }
+}
+
+export const testAi = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
   .handler(async () => {
-    const { apiKey, model } = await getOpenAiConfig();
+    const config = await getAiConfig();
+    if (config.provider === "ollama") {
+      const result = await testOllama(config.ollama.url, config.ollama.model);
+      await patchSection("ia", { lastTest: { at: new Date().toISOString(), ...result } });
+      return result;
+    }
+    const { apiKey, model } = config.openai;
     let result: { ok: boolean; message: string };
     if (!apiKey) {
       result = { ok: false, message: "Aucune clé enregistrée." };

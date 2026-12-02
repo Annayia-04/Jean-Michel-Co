@@ -8,6 +8,33 @@ export const DEFAULT_ORG_NAME = "Signarama Montpellier";
 export const DEFAULT_AI_CONTEXT =
   "Agence de signalétique d'entreprise à Vendargues (enseignes lumineuses, signalétique intérieure et extérieure, vitrophanie, marquage de véhicules), membre d'un réseau mondial. Structure de taille humaine. Recrutements les plus fréquents : assistant(e) commercial(e) et administratif(ve) (accueil, devis, facturation, commandes fournisseurs, planning de pose) et technicien(ne) poseur d'enseignes.";
 export const DEFAULT_MODEL = "gpt-6-luna";
+
+// Fournisseur de l'IA qui rédige : OpenAI (clé API, en ligne) ou un modèle Mistral servi par
+// Ollama sur cet ordinateur. La transcription de la consigne vocale passe toujours par OpenAI.
+export const aiProviders = ["openai", "ollama"] as const;
+export type AiProvider = (typeof aiProviders)[number];
+// 127.0.0.1 plutôt que localhost : sous Windows, localhost peut viser ::1, où Ollama n'écoute pas.
+export const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
+export const DEFAULT_OLLAMA_MODEL = "mistral";
+
+// Ollama doit tourner sur cet ordinateur : on refuse toute autre adresse, pour que « local »
+// reste vrai et que le serveur ne puisse pas être utilisé pour joindre une autre machine.
+export function isLocalUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    if (url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "[::1]" ||
+      host.endsWith(".localhost")
+    );
+  } catch {
+    return false;
+  }
+}
 export const DEFAULT_IMPORTED_LABEL = "Importé dans Hackathon Oreegami";
 export const DEFAULT_RETENTION_MONTHS = 24;
 
@@ -59,7 +86,19 @@ export const organisationSchema = z.object({
 });
 
 export const iaSchema = z.object({
+  provider: z.enum(aiProviders),
   model: z.string().trim().min(2, "Indiquez le modèle.").max(80),
+  ollamaUrl: z
+    .string()
+    .trim()
+    .max(200)
+    .refine(isLocalUrl, "Adresse locale attendue, par exemple http://127.0.0.1:11434."),
+  ollamaModel: z
+    .string()
+    .trim()
+    .min(2, "Indiquez le modèle local.")
+    .max(80)
+    .regex(/^[\w.:/-]+$/, "Nom de modèle Ollama invalide."),
   // Absent : on garde la clé enregistrée. Une chaîne : nouvelle clé.
   apiKey: z.string().trim().max(400).optional(),
   clearApiKey: z.boolean().optional(),
@@ -115,7 +154,14 @@ export type GmailSyncSummary = {
 // Vue envoyée au navigateur : les secrets n'y figurent jamais, seulement leur présence.
 export type PublicSettings = {
   organisation: { name: string; aiContext: string };
-  ia: { model: string; apiKey: SecretInfo; lastTest: TestResult | null };
+  ia: {
+    provider: AiProvider;
+    model: string;
+    apiKey: SecretInfo;
+    ollamaUrl: string;
+    ollamaModel: string;
+    lastTest: TestResult | null;
+  };
   criteres: { items: DefaultCriterion[]; equivalences: string; reviewed: boolean };
   notation: { axes: ScoreAxis[] };
   gmail: {

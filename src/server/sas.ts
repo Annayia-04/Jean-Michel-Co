@@ -22,9 +22,8 @@ import {
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { campaigns, criteria, sasAnswers, sasDocuments, user } from "./db/schema";
-import { openAiErrorMessage } from "./openai-errors";
+import { generateText } from "./llm";
 import { purgeExpired } from "./purge";
-import { getOpenAiConfig } from "./settings";
 import { loadTable, updateTable } from "./correspondance";
 import { dataDir } from "./data-dir";
 import { UnsupportedFormatError } from "./documents";
@@ -360,7 +359,7 @@ export async function labelValues(text: string) {
   });
 }
 
-// Envoi direct à OpenAI : seulement la demande et le texte étiqueté validé. Dernier contrôle avant
+// Envoi direct à l'IA (OpenAI ou modèle local) : seulement la demande et le texte étiqueté validé. Dernier contrôle avant
 // l'envoi : aucune valeur connue de la table ne doit y figurer en clair. La réponse est restaurée
 // sur place (les vrais noms ne reviennent que vers le navigateur local).
 const SYSTEM_PROMPT = `Tu es l'assistant de Signarama Montpellier, agence de signalétique d'entreprise.
@@ -410,26 +409,13 @@ export async function askAi(labeledText: string, request: string, documentId?: s
   if (leaks.length) {
     throw new Error(`Envoi bloqué : données visibles dans le texte (${leaks.join(", ")}). Revalidez le document.`);
   }
-  const { apiKey, model } = await getOpenAiConfig();
-  if (!apiKey) {
-    throw new Error("Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle.");
-  }
-  const { default: OpenAI } = await import("openai");
-  const client = new OpenAI({ apiKey, timeout: 180_000, maxRetries: 1 });
-  let answer: string;
-  try {
-    const response = await client.responses.create({
-      model,
-      store: false, // OpenAI ne conserve pas la réponse
-      input: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: buildClaudeMessage(request, labeledText) },
-      ],
-    });
-    answer = response.output_text?.trim() ?? "";
-  } catch (error) {
-    throw new Error(openAiErrorMessage(error, model));
-  }
+  // OpenAI (clé des Paramètres) ou modèle Mistral local, selon le réglage.
+  const answer = await generateText({
+    system: SYSTEM_PROMPT,
+    user: buildClaudeMessage(request, labeledText),
+    timeoutMs: 180_000,
+    maxRetries: 1,
+  });
   if (!answer) throw new Error("Réponse vide de l'IA : réessayez.");
   if (documentId && userId) await saveAnswer(documentId, request, answer, userId);
   return { answer, ...(await restoreAnswer(answer)) };

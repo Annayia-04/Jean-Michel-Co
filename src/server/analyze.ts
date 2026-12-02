@@ -1,4 +1,3 @@
-import OpenAI from "openai";
 import {
   analysisJsonSchemaFor,
   analysisSchema,
@@ -6,7 +5,8 @@ import {
 } from "../lib/candidate-types";
 import { campaignAxes, scoreBreakdown, type ScoreAxis } from "../lib/scoring";
 import type { Campaign, Criterion } from "./db/schema";
-import { getOpenAiConfig, getStoredSettings } from "./settings";
+import { generateJson } from "./llm";
+import { getStoredSettings } from "./settings";
 
 // Le nom de l'organisation et le contexte métier viennent des Paramètres ; les axes de notation,
 // de la campagne.
@@ -67,42 +67,19 @@ export async function analyzeCv(
   campaign: Campaign,
   criteria: Criterion[],
 ): Promise<AnalysisOutcome> {
-  const [{ apiKey, model }, settings] = await Promise.all([getOpenAiConfig(), getStoredSettings()]);
-  if (!apiKey) {
-    throw new Error(
-      "Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle.",
-    );
-  }
-
+  const settings = await getStoredSettings();
   const axes = campaignAxes(campaign);
-  const client = new OpenAI({ apiKey, timeout: 120_000, maxRetries: 2 });
-  const response = await client.responses.create({
-    model,
-    store: false, // OpenAI ne conserve pas la réponse
-    input: [
-      {
-        role: "system",
-        content: systemPrompt(settings.organisation.name, settings.organisation.aiContext, axes),
-      },
-      {
-        role: "user",
-        content: `${describeCampaign(campaign, axes, criteria, settings.criteres.equivalences)}\n\nCV anonymisé :\n"""\n${maskedText}\n"""`,
-      },
-    ],
-    text: {
-      format: {
-        type: "json_schema",
-        name: "analyse_cv",
-        strict: true,
-        schema: analysisJsonSchemaFor(axes),
-      },
+  // OpenAI (clé des Paramètres) ou modèle Mistral local, selon le réglage.
+  const analysis = await generateJson(
+    {
+      system: systemPrompt(settings.organisation.name, settings.organisation.aiContext, axes),
+      user: `${describeCampaign(campaign, axes, criteria, settings.criteres.equivalences)}\n\nCV anonymisé :\n"""\n${maskedText}\n"""`,
+      json: { name: "analyse_cv", schema: analysisJsonSchemaFor(axes) },
+      timeoutMs: 120_000,
+      maxRetries: 2,
     },
-  });
-
-  if (response.status !== "completed" || !response.output_text) {
-    throw new Error(`Réponse incomplète de l'IA (${response.status}).`);
-  }
-  const analysis = analysisSchema.parse(JSON.parse(response.output_text));
+    (value) => analysisSchema.parse(value),
+  );
   if (axes.some((a) => typeof analysis.scores[a.id] !== "number")) {
     throw new Error("Réponse incomplète de l'IA (note manquante pour un axe).");
   }

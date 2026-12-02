@@ -39,7 +39,7 @@ import {
   saveIa,
   saveOrganisation,
   saveSecurite,
-  testOpenAi,
+  testAi,
 } from "@/functions/settings";
 import { AxesEditor } from "@/components/AxesEditor";
 import { criterionKindLabels } from "@/lib/campaign-schema";
@@ -48,6 +48,7 @@ import {
   gmailFrequencyLabels,
   organisationSchema,
   securiteSchema,
+  type AiProvider,
   type DefaultCriterion,
   type GmailFrequency,
   type PublicSettings,
@@ -327,16 +328,34 @@ function OrganisationSection({ settings }: { settings: PublicSettings }) {
 
 function IaSection({ settings }: { settings: PublicSettings }) {
   const refresh = useRefresh();
+  const [provider, setProvider] = useState<AiProvider>(settings.ia.provider);
   const [model, setModel] = useState(settings.ia.model);
   const [apiKey, setApiKey] = useState("");
+  const [ollamaUrl, setOllamaUrl] = useState(settings.ia.ollamaUrl);
+  const [ollamaModel, setOllamaModel] = useState(settings.ia.ollamaModel);
   const [replacing, setReplacing] = useState(!settings.ia.apiKey.set);
   const [busy, setBusy] = useState<"save" | "test" | null>(null);
+  // Le test porte sur les réglages enregistrés : on le propose une fois les changements enregistrés.
+  const unsaved =
+    provider !== settings.ia.provider ||
+    model !== settings.ia.model ||
+    ollamaUrl !== settings.ia.ollamaUrl ||
+    ollamaModel !== settings.ia.ollamaModel ||
+    !!apiKey.trim();
+  const canTest = !unsaved && (settings.ia.provider === "ollama" || settings.ia.apiKey.set);
 
   async function save(extra: { clearApiKey?: boolean } = {}) {
     setBusy("save");
     try {
       await saveIa({
-        data: { model, ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}), ...extra },
+        data: {
+          provider,
+          model,
+          ollamaUrl,
+          ollamaModel,
+          ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+          ...extra,
+        },
       });
       setApiKey("");
       setReplacing(false);
@@ -354,15 +373,95 @@ function IaSection({ settings }: { settings: PublicSettings }) {
       title="Intelligence artificielle"
       description={
         <>
-          La clé du compte OpenAI de l'organisation. Elle est chiffrée et n'est jamais réaffichée.
-          Seuls les CV anonymisés sont envoyés, et OpenAI ne conserve pas les réponses. Les
-          consignes dictées dans une campagne sont aussi transcrites par OpenAI (modèle «
-          gpt-transcribe », à autoriser dans le projet OpenAI) ; l'outil ne conserve pas les
-          enregistrements.
+          L'IA qui répond aux demandes du Sas et analyse les CV. Dans les deux cas, seuls des textes
+          pseudonymisés lui sont confiés. Les consignes dictées dans une campagne sont toujours
+          transcrites par OpenAI (modèle « gpt-transcribe ») : sans clé OpenAI, tapez-les au
+          clavier. L'outil ne conserve pas les enregistrements.
         </>
       }
     >
       <div className="space-y-4">
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">IA utilisée</legend>
+          {(
+            [
+              {
+                value: "ollama",
+                label: "Mistral en local (Ollama)",
+                help: "Le modèle tourne sur cet ordinateur : aucun texte ne quitte le poste. Plus lent, surtout sans carte graphique.",
+              },
+              {
+                value: "openai",
+                label: "OpenAI (clé API)",
+                help: "Plus rapide et plus précis. Le texte pseudonymisé est envoyé à OpenAI, qui ne conserve pas les réponses.",
+              },
+            ] as const
+          ).map((option) => (
+            <label
+              key={option.value}
+              className="flex cursor-pointer items-start gap-3 rounded-md border p-3 has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+            >
+              <input
+                type="radio"
+                name="ai-provider"
+                value={option.value}
+                checked={provider === option.value}
+                onChange={() => setProvider(option.value)}
+                className="mt-1"
+              />
+              <span>
+                <span className="block text-sm font-medium">{option.label}</span>
+                <span className="block text-xs text-muted-foreground">{option.help}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+
+        {provider === "ollama" && (
+          <div className="space-y-4 rounded-md border border-dashed p-4">
+            <div className="space-y-2">
+              <label htmlFor="ollama-model" className="block text-sm font-medium">
+                Modèle local
+              </label>
+              <Input
+                id="ollama-model"
+                value={ollamaModel}
+                onChange={(e) => setOllamaModel(e.target.value)}
+                className="max-w-xs font-mono"
+                aria-describedby="ollama-model-help"
+              />
+              <p id="ollama-model-help" className="text-xs text-muted-foreground">
+                Nom du modèle dans Ollama, par exemple « mistral » (environ 4 Go, 8 Go de mémoire)
+                ou « mistral-small » (plus précis, 16 Go de mémoire ou plus). Pour l'installer :{" "}
+                <code className="font-mono">ollama pull {ollamaModel || "mistral"}</code>
+              </p>
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="ollama-url" className="block text-sm font-medium">
+                Adresse d'Ollama
+              </label>
+              <Input
+                id="ollama-url"
+                value={ollamaUrl}
+                onChange={(e) => setOllamaUrl(e.target.value)}
+                className="max-w-xs font-mono"
+                aria-describedby="ollama-url-help"
+              />
+              <p id="ollama-url-help" className="text-xs text-muted-foreground">
+                Ollama doit tourner sur cet ordinateur : seules les adresses locales sont acceptées.
+              </p>
+            </div>
+          </div>
+        )}
+
+        <p className="text-sm font-medium">
+          Clé OpenAI{" "}
+          <span className="font-normal text-muted-foreground">
+            {provider === "ollama"
+              ? "(facultative : seulement pour la consigne vocale, ou pour repasser sur OpenAI)"
+              : ""}
+          </span>
+        </p>
         <SecretField
           id="openai-key"
           label="Clé API OpenAI"
@@ -376,7 +475,7 @@ function IaSection({ settings }: { settings: PublicSettings }) {
         />
         <div className="space-y-2">
           <label htmlFor="openai-model" className="block text-sm font-medium">
-            Modèle
+            Modèle OpenAI
           </label>
           <Input
             id="openai-model"
@@ -392,12 +491,13 @@ function IaSection({ settings }: { settings: PublicSettings }) {
           <Button
             type="button"
             variant="outline"
-            disabled={busy !== null || !settings.ia.apiKey.set}
+            disabled={busy !== null || !canTest}
+            title={unsaved ? "Enregistrez d'abord les changements." : undefined}
             onClick={async () => {
               setBusy("test");
               try {
-                const result = await testOpenAi();
-                await refresh(result.ok ? "Clé testée avec succès." : "Le test a échoué.");
+                const result = await testAi();
+                await refresh(result.ok ? "Test réussi." : "Le test a échoué.");
               } catch (error) {
                 toast.error(errorMessage(error));
               } finally {

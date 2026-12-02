@@ -16,6 +16,7 @@ import { discriminatoryMotive } from "../lib/discrimination";
 import { campaignAxes, type ScoreAxis } from "../lib/scoring";
 import { getDb } from "./db/client";
 import { campaigns, criteria, type Campaign, type Criterion } from "./db/schema";
+import { generateJson } from "./llm";
 import { openAiErrorMessage } from "./openai-errors";
 import { getOpenAiConfig, getStoredSettings } from "./settings";
 
@@ -32,7 +33,9 @@ const TRANSCRIPTION_MODELS = [
   "whisper-1",
 ];
 const globalForTranscription = globalThis as unknown as { __oreegamiTranscriptionModel?: string };
-const NO_KEY = "Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle.";
+// La transcription de la voix passe toujours par OpenAI, même quand l'IA qui rédige est locale.
+const NO_KEY =
+  "La consigne vocale est transcrite par OpenAI : renseignez une clé OpenAI dans Paramètres › Intelligence artificielle, ou tapez la consigne au clavier.";
 
 async function loadCampaign(campaignId: string) {
   const db = await getDb();
@@ -313,45 +316,29 @@ export async function proposeChanges(
   campaignId: string,
   text: string,
 ): Promise<InstructionProposal> {
-  const [{ campaign, list }, settings, { apiKey, model }] = await Promise.all([
+  const [{ campaign, list }, settings] = await Promise.all([
     loadCampaign(campaignId),
     getStoredSettings(),
-    getOpenAiConfig(),
   ]);
-  if (!apiKey) throw new Error(NO_KEY);
 
+  // OpenAI (clé des Paramètres) ou modèle Mistral local, selon le réglage.
   let raw: AiProposal;
   try {
-    const client = new OpenAI({ apiKey, timeout: 60_000, maxRetries: 1 });
-    const response = await client.responses.create({
-      model,
-      store: false, // OpenAI ne conserve pas la réponse
-      input: [
-        {
-          role: "system",
-          content: systemPrompt(settings.organisation.name, settings.organisation.aiContext),
-        },
-        {
-          role: "user",
-          content: `${describeSettings(campaign, list, campaignAxes(campaign))}\n\nConsigne de la recruteuse (texte brut, entre les balises) :\n<consigne>\n${text.replace(/[<>]/g, " ")}\n</consigne>`,
-        },
-      ],
-      text: {
-        format: {
-          type: "json_schema",
-          name: "consigne_criteres",
-          strict: true,
-          schema: aiProposalJsonSchema,
-        },
+    raw = await generateJson(
+      {
+        system: systemPrompt(settings.organisation.name, settings.organisation.aiContext),
+        user: `${describeSettings(campaign, list, campaignAxes(campaign))}\n\nConsigne de la recruteuse (texte brut, entre les balises) :\n<consigne>\n${text.replace(/[<>]/g, " ")}\n</consigne>`,
+        json: { name: "consigne_criteres", schema: aiProposalJsonSchema },
+        timeoutMs: 60_000,
+        maxRetries: 1,
       },
-    });
-    if (response.status !== "completed" || !response.output_text) {
-      throw new Error(`Réponse incomplète de l'IA (${response.status}).`);
-    }
-    raw = aiProposalSchema.parse(JSON.parse(response.output_text));
+      (value) => aiProposalSchema.parse(value),
+    );
   } catch (error) {
     console.error("Analyse de la consigne", error);
-    throw new Error(`L'analyse de la consigne a échoué : ${openAiErrorMessage(error, model)}`);
+    throw new Error(
+      `L'analyse de la consigne a échoué : ${error instanceof Error ? error.message : "erreur inconnue"}`,
+    );
   }
   return checkProposal(raw, campaign, list);
 }

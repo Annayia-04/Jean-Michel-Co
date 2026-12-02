@@ -3,9 +3,14 @@ import {
   DEFAULT_CRITERIA,
   DEFAULT_IMPORTED_LABEL,
   DEFAULT_MODEL,
+  DEFAULT_OLLAMA_MODEL,
+  DEFAULT_OLLAMA_URL,
   DEFAULT_ORG_NAME,
   DEFAULT_RETENTION_MONTHS,
+  aiProviders,
   defaultCriterionSchema,
+  isLocalUrl,
+  type AiProvider,
   gmailFrequencies,
   type DefaultCriterion,
   type GmailFrequency,
@@ -24,7 +29,14 @@ type StoredSecret = { enc: string; hint: string | null };
 
 export type StoredSettings = {
   organisation: { name: string; aiContext: string };
-  ia: { model: string; apiKey: StoredSecret | null; lastTest: TestResult | null };
+  ia: {
+    provider: AiProvider;
+    model: string;
+    apiKey: StoredSecret | null;
+    ollamaUrl: string;
+    ollamaModel: string;
+    lastTest: TestResult | null;
+  };
   criteres: { items: DefaultCriterion[]; equivalences: string; reviewed: boolean };
   notation: { axes: ScoreAxis[] };
   gmail: {
@@ -82,8 +94,17 @@ function parse(map: Record<string, Raw>): StoredSettings {
       aiContext: str(o["aiContext"], DEFAULT_AI_CONTEXT),
     },
     ia: {
+      // Sans réglage enregistré : OpenAI, comme avant l'arrivée du mode local.
+      provider: aiProviders.includes(ia["provider"] as AiProvider)
+        ? (ia["provider"] as AiProvider)
+        : "openai",
       model: str(ia["model"], process.env["OPENAI_MODEL"] || DEFAULT_MODEL),
       apiKey: secret(ia["apiKey"]),
+      ollamaUrl:
+        typeof ia["ollamaUrl"] === "string" && isLocalUrl(ia["ollamaUrl"])
+          ? ia["ollamaUrl"]
+          : DEFAULT_OLLAMA_URL,
+      ollamaModel: str(ia["ollamaModel"], DEFAULT_OLLAMA_MODEL),
       lastTest: obj<TestResult>(ia["lastTest"]),
     },
     notation: { axes: axes.success ? axes.data : DEFAULT_SCORE_AXES },
@@ -186,8 +207,11 @@ export async function getPublicSettings(): Promise<PublicSettings> {
   return {
     organisation: s.organisation,
     ia: {
+      provider: s.ia.provider,
       model: s.ia.model,
       apiKey: secretInfo(s.ia.apiKey, process.env["OPENAI_API_KEY"]),
+      ollamaUrl: s.ia.ollamaUrl,
+      ollamaModel: s.ia.ollamaModel,
       lastTest: s.ia.lastTest,
     },
     criteres: s.criteres,
@@ -211,6 +235,21 @@ export async function getOpenAiConfig() {
   return {
     apiKey: openSecret(s.ia.apiKey) ?? process.env["OPENAI_API_KEY"] ?? null,
     model: s.ia.model,
+  };
+}
+
+// IA qui rédige (Sas, analyse des CV, consigne) : fournisseur choisi dans les Paramètres.
+export async function getAiConfig() {
+  const s = await getStoredSettings();
+  return {
+    provider: s.ia.provider,
+    // Modèle réellement utilisé, pour les messages d'erreur.
+    model: s.ia.provider === "ollama" ? s.ia.ollamaModel : s.ia.model,
+    openai: {
+      apiKey: openSecret(s.ia.apiKey) ?? process.env["OPENAI_API_KEY"] ?? null,
+      model: s.ia.model,
+    },
+    ollama: { url: s.ia.ollamaUrl, model: s.ia.ollamaModel },
   };
 }
 

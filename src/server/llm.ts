@@ -1,0 +1,155 @@
+import { openAiErrorMessage } from "./openai-errors";
+import { getAiConfig } from "./settings";
+
+// Point d'entrée unique de l'IA qui rédige (Sas, analyse des CV, consigne de la recruteuse).
+// Le fournisseur se choisit dans Paramètres › Intelligence artificielle :
+// - « openai » : API OpenAI avec la clé enregistrée, sans conservation (store: false) ;
+// - « ollama » : modèle Mistral servi par Ollama sur cet ordinateur, rien ne sort du poste.
+// Les erreurs sont renvoyées en français, prêtes à afficher.
+
+type JsonFormat = { name: string; schema: Record<string, unknown> };
+
+export type GenerateOptions = {
+  system: string;
+  user: string;
+  // Réponse JSON conforme à ce schéma (format « strict » d'OpenAI, accepté aussi par Ollama).
+  json?: JsonFormat;
+  // Délai et nouvelles tentatives côté OpenAI (le mode local a son propre délai, plus long).
+  timeoutMs?: number;
+  maxRetries?: number;
+};
+
+// Sur un ordinateur sans carte graphique, une longue réponse peut prendre plusieurs minutes.
+const LOCAL_TIMEOUT_MS = 10 * 60_000;
+// Fenêtre de lecture du modèle local : la valeur par défaut d'Ollama (quelques milliers de
+// jetons) tronquerait sans prévenir un contrat de plusieurs pages.
+const LOCAL_CONTEXT_TOKENS = 16_384;
+
+export const NO_OPENAI_KEY =
+  "Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle, ou choisissez le modèle local.";
+
+export async function generateText(options: GenerateOptions): Promise<string> {
+  const config = await getAiConfig();
+  if (config.provider === "ollama") return ollamaChat(config.ollama, options);
+  return openAiResponse(config.openai, options);
+}
+
+// Réponse JSON validée par `parse` (un schéma zod). Le modèle local se trompe parfois de format :
+// on lui laisse une seconde chance avant d'abandonner.
+export async function generateJson<T>(
+  options: GenerateOptions & { json: JsonFormat },
+  parse: (value: unknown) => T,
+): Promise<T> {
+  const { provider } = await getAiConfig();
+  const attempts = provider === "ollama" ? 2 : 1;
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    const raw = await generateText(options);
+    try {
+      return parse(JSON.parse(raw));
+    } catch (error) {
+      lastError = error;
+      console.error(`Réponse de l'IA au mauvais format (essai ${i + 1}/${attempts})`, error);
+    }
+  }
+  throw new Error(
+    provider === "ollama"
+      ? "Le modèle local a répondu dans un format inattendu : réessayez, ou choisissez un modèle plus grand."
+      : `Réponse de l'IA au mauvais format (${lastError instanceof Error ? lastError.message : "inconnu"}).`,
+  );
+}
+
+async function openAiResponse(
+  config: { apiKey: string | null; model: string },
+  options: GenerateOptions,
+): Promise<string> {
+  if (!config.apiKey) throw new Error(NO_OPENAI_KEY);
+  const { default: OpenAI } = await import("openai");
+  const client = new OpenAI({
+    apiKey: config.apiKey,
+    timeout: options.timeoutMs ?? 120_000,
+    maxRetries: options.maxRetries ?? 1,
+  });
+  try {
+    const response = await client.responses.create({
+      model: config.model,
+      store: false, // OpenAI ne conserve pas la réponse
+      input: [
+        { role: "system", content: options.system },
+        { role: "user", content: options.user },
+      ],
+      ...(options.json
+        ? {
+            text: {
+              format: {
+                type: "json_schema" as const,
+                name: options.json.name,
+                strict: true,
+                schema: options.json.schema,
+              },
+            },
+          }
+        : {}),
+    });
+    if (options.json && response.status !== "completed") {
+      throw new Error(`Réponse incomplète de l'IA (${response.status}).`);
+    }
+    return response.output_text?.trim() ?? "";
+  } catch (error) {
+    throw new Error(openAiErrorMessage(error, config.model));
+  }
+}
+
+type OllamaChatResponse = {
+  message?: { content?: string };
+  done_reason?: string;
+  error?: string;
+};
+
+async function ollamaChat(
+  config: { url: string; model: string },
+  options: GenerateOptions,
+): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(new URL("/api/chat", config.url), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: config.model,
+        stream: false,
+        messages: [
+          { role: "system", content: options.system },
+          { role: "user", content: options.user },
+        ],
+        ...(options.json ? { format: options.json.schema } : {}),
+        options: { temperature: options.json ? 0 : 0.3, num_ctx: LOCAL_CONTEXT_TOKENS },
+      }),
+      signal: AbortSignal.timeout(LOCAL_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new Error(ollamaNetworkMessage(error, config.url));
+  }
+  const data = (await response.json().catch(() => ({}))) as OllamaChatResponse;
+  if (!response.ok) throw new Error(ollamaStatusMessage(response.status, data.error, config.model));
+  if (options.json && data.done_reason === "length") {
+    throw new Error(
+      "Réponse du modèle local coupée avant la fin : le document est peut-être trop long.",
+    );
+  }
+  return data.message?.content?.trim() ?? "";
+}
+
+export function ollamaNetworkMessage(error: unknown, url: string) {
+  if (error instanceof DOMException && error.name === "TimeoutError") {
+    return "Le modèle local met trop de temps à répondre : réessayez avec un document plus court ou un modèle plus petit.";
+  }
+  return `Ollama ne répond pas à l'adresse ${url} : vérifiez qu'il est lancé sur cet ordinateur.`;
+}
+
+export function ollamaStatusMessage(status: number, detail: string | undefined, model: string) {
+  if (status === 404) {
+    return `Le modèle « ${model} » n'est pas installé dans Ollama. Installez-le avec la commande : ollama pull ${model}`;
+  }
+  return `Ollama a refusé la demande${detail ? ` (${detail})` : ` (erreur ${status})`}.`;
+}
