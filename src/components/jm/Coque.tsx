@@ -18,7 +18,11 @@ const SECTIONS = [
 // Entrées hors maquette : l'espace RH (ATS d'origine) et l'administration. Elles existent bel et
 // bien — les supprimer rendrait les réglages inaccessibles — mais elles sont séparées et nommées,
 // pour que la moitié repeinté ne passe pas pour un oubli (Steve, ECRANS_NON_DESSINES § 4).
-const SECTIONS_RH = [{ to: "/rh", icone: "◇", libelle: "RH" }] as const;
+const SECTIONS_RH = [
+  { to: "/rh", icone: "◇", libelle: "RH" },
+  { to: "/historique", icone: "☰", libelle: "Historique" },
+] as const;
+const SECTIONS_COMPTE = [{ to: "/mon-compte", icone: "◑", libelle: "Mon compte" }] as const;
 const SECTIONS_ADMIN = [
   { to: "/utilisateurs", icone: "◍", libelle: "Comptes" },
   { to: "/parametres", icone: "⚙", libelle: "Réglages" },
@@ -49,6 +53,17 @@ export function RailJm() {
       <span className="jm-rail__filet" aria-hidden="true" />
       <p className="jm-rail__groupe">RH</p>
       {SECTIONS_RH.map((section) => (
+        <Link key={section.to} to={section.to} className="jm-nav" data-actif="false">
+          <span className="jm-nav__i" aria-hidden="true">
+            {section.icone}
+          </span>
+          <span className="jm-nav__t">{section.libelle}</span>
+        </Link>
+      ))}
+
+      <span className="jm-rail__filet" aria-hidden="true" />
+      <p className="jm-rail__groupe">Compte</p>
+      {SECTIONS_COMPTE.map((section) => (
         <Link key={section.to} to={section.to} className="jm-nav" data-actif="false">
           <span className="jm-nav__i" aria-hidden="true">
             {section.icone}

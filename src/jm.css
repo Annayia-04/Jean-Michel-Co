@@ -2050,3 +2050,63 @@
   text-transform: uppercase;
   color: var(--ink4);
 }
+
+/* Barre de filtres du gabarit : pastilles de 44 px, actif en encre. */
+.jm-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 16px;
+}
+
+.jm-filtre {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink2);
+  font: 500 13px/1 var(--sans);
+  cursor: pointer;
+}
+
+.jm-filtre[data-actif="true"] {
+  background: var(--surface);
+  border-color: var(--control);
+  color: var(--ink);
+}
+
+.jm-filtre__select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 13px/1 var(--sans);
+}
+
+.jm-journal__code {
+  display: inline-block;
+  margin-right: 8px;
+  font: 600 11.5px/1 var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.jm-journal__action {
+  font: 14px/1.45 var(--sans);
+  color: var(--ink);
+}
+
+.jm-journal__texte {
+  margin: 4px 0 0;
+  font: 12.5px/1.5 var(--sans);
+  color: var(--ink2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
