@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { userInfo } from "node:os";
+import { COURRIEL_DU_POSTE } from "@/lib/poste";
 import { getDb } from "./db/client";
 import { user as utilisateurs } from "./db/schema";
 
@@ -15,7 +16,6 @@ import { user as utilisateurs } from "./db/schema";
 // l'application, avec les droits d'administration. C'est le choix du poste de travail, pas celui
 // d'un serveur partagé — en mode hébergé (DATABASE_URL), Better Auth reprend la main.
 
-const COURRIEL_DU_POSTE = "poste@jean-michel.local";
 // Le prénom affiché vient du compte Windows : « Bonjour Angel. » plutôt que « Bonjour Poste. ».
 // À défaut, on s'abstient de nommer (voir `nomDuPoste`).
 function nomDuPoste() {

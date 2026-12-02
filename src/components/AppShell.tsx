@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { authClient } from "@/lib/auth-client";
 import { candidateStatusLabels } from "@/lib/candidate-types";
 import { stageLabels, type CandidateStage } from "@/lib/pipeline";
+import { COURRIEL_DU_POSTE } from "@/lib/poste";
 import { roleLabels } from "@/lib/user-schema";
 
 const nav = [
@@ -22,6 +23,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user, orgName } = useRouteContext({ from: "__root__" });
   const router = useRouter();
   const links = nav.filter((n) => !n.adminOnly || user?.role === "admin");
+  // Application de bureau : le compte du poste, sans mot de passe.
+  const surUnPoste = user?.email === COURRIEL_DU_POSTE;
 
   async function signOut() {
     await authClient.signOut();
@@ -65,9 +68,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {user?.name ?? orgName}
               </Link>
               <span className="jm-entete__role">{user ? roleLabels[user.role] : null}</span>
-              <button type="button" onClick={signOut} className="jm-entete__sortie">
-                Se déconnecter
-              </button>
+              {surUnPoste ? (
+                // Sur un poste, la session est celle de la machine Windows : se déconnecter
+                // effacerait le cookie pour rien, la requête suivante réouvre la même session.
+                // Mieux vaut le dire que d'offrir un bouton sans effet.
+                <span className="jm-entete__sortie" title="Session du compte Windows de cet ordinateur">
+                  Session du poste
+                </span>
+              ) : (
+                <button type="button" onClick={signOut} className="jm-entete__sortie">
+                  Se déconnecter
+                </button>
+              )}
             </div>
           </div>
           {children}
