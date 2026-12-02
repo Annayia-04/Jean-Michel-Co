@@ -35,6 +35,9 @@ export interface AccueilJeanMichelProps {
   /** Appelé avec la question envoyée (flèche ou Entrée) : ouvrez ici la page suivante,
    *  l'application, et poursuivez-y la conversation avec cette question. */
   onQuestion?: (question: string) => void;
+  /** Appelé par le lien discret du pied de page : entrer dans l'application sans rien déposer
+   *  ni poser de question. Sans cette prop, le lien n'est pas rendu. */
+  onEntrer?: () => void;
   /** Affiche le logo Jean-Michel en haut à gauche (oui par défaut). */
   afficherLogo?: boolean;
 }
@@ -56,6 +59,7 @@ export function AccueilJeanMichel({
   raccourcis = RACCOURCIS,
   onFichiers,
   onQuestion,
+  onEntrer,
   afficherLogo = true,
 }: AccueilJeanMichelProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -421,6 +425,12 @@ export function AccueilJeanMichel({
         </div>
 
         <p className="jm-foot">Toutes vos données sont anonymisées. Rien ne quitte cet ordinateur.</p>
+
+        {onEntrer ? (
+          <button type="button" className="jm-entrer" onClick={onEntrer}>
+            Entrer sans l'assistant <span aria-hidden="true">→</span>
+          </button>
+        ) : null}
       </main>
 
       <input

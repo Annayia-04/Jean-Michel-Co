@@ -61,6 +61,9 @@ function Accueil() {
       prenom={prenom}
       onFichiers={ouvrirAvecFichiers}
       onQuestion={ouvrirAvecQuestion}
+      // Entrer dans l'espace de travail sans déposer ni demander : c'est le même bouton que la
+      // maquette d'origine, et il manquait depuis le nouvel accueil.
+      onEntrer={() => void navigate({ to: "/anonymiser" })}
     />
   );
 }

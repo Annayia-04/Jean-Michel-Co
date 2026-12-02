@@ -734,3 +734,31 @@
     transform: none;
   }
 }
+
+/* Entrée directe dans l'application, sous le pied de page : discrète, comme le lien de la
+   maquette d'origine — elle ne concurrence pas les deux grandes portes. */
+.jm-entrer {
+  margin: 18px auto 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 4px;
+  border: 0;
+  background: none;
+  color: var(--ink2, #5c5850);
+  font: 500 12px/1 var(--mono, ui-monospace, monospace);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.jm-entrer:hover {
+  color: var(--primary, #9a5510);
+}
+
+.jm-entrer:focus-visible {
+  outline: 2px solid var(--primary, #9a5510);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
