@@ -10,7 +10,8 @@
 //   2. prépare le secret de session (créé une fois, rangé dans le dossier de configuration) ;
 //   3. démarre le serveur Node embarqué (sidecar) avec ses variables d'environnement ;
 //   4. attend qu'il écoute, puis ouvre la fenêtre dessus ;
-//   5. à la fermeture, tue l'arbre de processus (le serveur et ses enfants).
+//   5. enregistre le raccourci clavier global Ctrl+Alt+J, qui ramène la fenêtre sur l'assistant ;
+//   6. à la fermeture, tue l'arbre de processus (le serveur et ses enfants).
 
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
@@ -19,7 +20,8 @@ use std::process::{Child, Command};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// Le serveur Node : gardé ici pour pouvoir l'arrêter proprement.
 struct ServeurLocal(Mutex<Option<Child>>);
@@ -91,9 +93,25 @@ fn arreter_serveur(child: Child) {
     let _ = pid;
 }
 
+/// Raccourci global : la fenêtre revient au premier plan, sur l'écran de l'assistant.
+/// Ctrl+Alt+J (« J » comme Jean Michel) plutôt que Ctrl+Espace, déjà pris par Windows pour
+/// changer de langue de clavier. Si la page est déjà l'assistant, on ne la recharge pas : une
+/// conversation en cours n'est pas perdue.
+fn ouvrir_assistant(app: &AppHandle) {
+    if let Some(fenetre) = app.get_webview_window("principale") {
+        let _ = fenetre.unminimize();
+        let _ = fenetre.show();
+        let _ = fenetre.set_focus();
+        let _ = fenetre.eval(
+            "if (location.pathname !== '/assistant') location.assign('/assistant'); else document.getElementById('assistant-demande')?.focus();",
+        );
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let port = port_libre();
 
@@ -146,6 +164,17 @@ pub fn run() {
                 .min_inner_size(1024.0, 700.0)
                 .resizable(true)
                 .build()?;
+
+            // Un raccourci déjà pris par un autre logiciel ne doit pas empêcher l'application de
+            // démarrer : on le signale dans la console et on continue sans.
+            let raccourci = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyJ);
+            if let Err(erreur) = app.global_shortcut().on_shortcut(raccourci, |app, _, evenement| {
+                if evenement.state() == ShortcutState::Pressed {
+                    ouvrir_assistant(app);
+                }
+            }) {
+                eprintln!("Raccourci Ctrl+Alt+J indisponible : {erreur}");
+            }
 
             Ok(())
         })

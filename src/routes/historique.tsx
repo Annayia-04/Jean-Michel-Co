@@ -29,6 +29,7 @@ const groupLabels: Record<Group, string> = {
   campagnes: "Campagnes",
   comptes: "Comptes",
   parametres: "Paramètres et imports",
+  assistant: "Assistant",
 };
 
 function HistoryPage() {

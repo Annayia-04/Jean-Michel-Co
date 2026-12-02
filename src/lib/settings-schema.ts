@@ -93,6 +93,8 @@ export const organisationSchema = z.object({
 
 export const iaSchema = z.object({
   provider: z.enum(aiProviders),
+  // IA de l'assistant Jean Michel, réglée à part : OpenAI par défaut, même si le Sas est en local.
+  assistantProvider: z.enum(aiProviders),
   model: z.string().trim().min(2, "Indiquez le modèle.").max(80),
   ollamaUrl: z
     .string()
@@ -162,6 +164,7 @@ export type PublicSettings = {
   organisation: { name: string; aiContext: string };
   ia: {
     provider: AiProvider;
+    assistantProvider: AiProvider;
     model: string;
     apiKey: SecretInfo;
     ollamaUrl: string;

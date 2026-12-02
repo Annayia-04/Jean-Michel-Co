@@ -168,6 +168,7 @@ export const saveIa = createServerFn({ method: "POST" })
     const changed =
       keyChanged ||
       data.provider !== current.provider ||
+      data.assistantProvider !== current.assistantProvider ||
       data.model !== current.model ||
       data.ollamaUrl !== current.ollamaUrl ||
       data.ollamaModel !== current.ollamaModel;
@@ -175,6 +176,7 @@ export const saveIa = createServerFn({ method: "POST" })
       "ia",
       {
         provider: data.provider,
+        assistantProvider: data.assistantProvider,
         model: data.model,
         apiKey,
         ollamaUrl: data.ollamaUrl,

@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Coque } from "@/components/jm/Coque";
 import { PanneauDocuments } from "@/components/jm/PanneauDocuments";
-import { ZonePreuve } from "@/components/jm/ZonePreuve";
+import { RelectureDocument } from "@/components/jm/RelectureDocument";
+import { REVIEW_TARGET_S, duration, useRelecture } from "@/hooks/use-relecture";
 import { SimpleMarkdown } from "@/components/SimpleMarkdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,14 +36,12 @@ import {
   DOC_TYPES,
   KIND_LABELS,
   KIND_ORDER,
-  MANUAL_KINDS,
   PROMPTS,
   SAS_ACCEPT,
   SAS_FORMATS_LABEL,
   buildClaudeMessage,
   cvRequestFor,
   type DocType,
-  type SasPreview,
 } from "@/lib/sas";
 
 // Réglage d'entrée facultatif (espaces Contrats et Devis) : type de document et demande choisie.
@@ -90,13 +89,7 @@ const STEPS: { id: Step; label: string }[] = [
   { id: "restitution", label: "Restaurer" },
 ];
 
-const REVIEW_TARGET_S = 120;
-
-function duration(seconds: number) {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return m ? `${m} min ${String(s).padStart(2, "0")} s` : `${s} s`;
-}
+const MAX_LOT = 10;
 
 const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -132,18 +125,12 @@ function SasPage() {
   }, [step]);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [preview, setPreview] = useState<SasPreview | null>(null);
-  // Entité dont on montre les extraits dans la zone de preuve (écran 2).
-  const [preuve, setPreuve] = useState<string | null>(null);
-  const [keep, setKeep] = useState<string[]>([]);
-  const [manual, setManual] = useState<{ kind: Kind; value: string }[]>([]);
-  const [dismissed, setDismissed] = useState<string[]>([]);
-  const [docType, setDocType] = useState<DocType>(preset.type ?? "autre");
-  const [newTerm, setNewTerm] = useState("");
-  const [newKind, setNewKind] = useState<Kind>("PERSONNE");
-  const [reviewStart, setReviewStart] = useState(0);
+  const r = useRelecture(preset.type ?? "autre");
+  const { preview, keep, manual, docType, setDocType } = r;
+  // Plusieurs fichiers déposés ensemble (10 au plus) : relus l'un après l'autre.
+  const [fileAttente, setFileAttente] = useState<File[]>([]);
+  const [lot, setLot] = useState({ index: 0, total: 0 });
   const [taskStart, setTaskStart] = useState(0);
-  const [now, setNow] = useState(Date.now());
   const [reviewSeconds, setReviewSeconds] = useState(0);
   const [validatedText, setValidatedText] = useState("");
   const [promptId, setPromptId] = useState<string>(preset.demande ?? "resume");
@@ -157,7 +144,6 @@ function SasPage() {
   const [docTitle, setDocTitle] = useState("");
   const { orgName } = Route.useRouteContext();
   const reviewHeading = useRef<HTMLHeadingElement>(null);
-  const previewTicket = useRef(0);
   const [storedName, setStoredName] = useState<string | null>(null);
   // Document enregistré dans « Documents » (à la validation ou ouvert depuis l'explorateur).
   const [storedId, setStoredId] = useState<string | null>(null);
@@ -179,21 +165,17 @@ function SasPage() {
       if (!brut) return;
       sessionStorage.removeItem("jm:brouillon-preview");
       const p = JSON.parse(brut) as Awaited<ReturnType<typeof sasBrouillon>>;
-      setPreview(p);
-      setDocType(preset.type ?? p.docType);
+      // Le chronomètre part maintenant : sans cela il comptait depuis 1970.
+      r.start(p, preset.type);
+      setTaskStart(Date.now());
       setStep("relecture");
       setTimeout(() => reviewHeading.current?.focus(), 50);
     } catch {
       // Brouillon illisible : on laisse l'écran de dépôt, rien n'est perdu côté serveur.
     }
+    // Reprise unique à l'ouverture de la page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Chronomètre de la relecture (objectif : moins de 2 minutes).
-  useEffect(() => {
-    if (step !== "relecture") return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [step]);
 
   const prompts = useMemo(() => PROMPTS.filter((p) => (p.types as readonly string[]).includes(docType)), [docType]);
   useEffect(() => {
@@ -209,15 +191,34 @@ function SasPage() {
   function reset() {
     if (preview && step === "relecture") void sasForget({ data: { id: preview.id } });
     setStep("depot");
-    setPreview(null);
-    setKeep([]);
-    setManual([]);
-    setDismissed([]);
+    r.clear();
     setValidatedText("");
     setAnswer("");
     setRestored(null);
     setStoredName(null);
     setStoredId(null);
+    suivant();
+  }
+
+  // Document suivant de la file, s'il en reste.
+  function suivant() {
+    const [next, ...rest] = fileAttente;
+    setFileAttente(rest);
+    if (next) {
+      setLot((l) => ({ ...l, index: l.index + 1 }));
+      void receive(next);
+    } else setLot({ index: 0, total: 0 });
+  }
+
+  // Dépôt de plusieurs fichiers : 10 au plus, relus un par un.
+  function recevoirPlusieurs(list: FileList | null | undefined) {
+    const files = Array.from(list ?? []);
+    if (!files.length) return;
+    if (files.length > MAX_LOT) toast.error(`${MAX_LOT} documents au plus à la fois : les ${MAX_LOT} premiers sont gardés.`);
+    const lotFiles = files.slice(0, MAX_LOT);
+    setFileAttente(lotFiles.slice(1));
+    setLot({ index: 1, total: lotFiles.length });
+    void receive(lotFiles[0]);
   }
 
   async function receive(file: File | undefined) {
@@ -232,15 +233,9 @@ function SasPage() {
       const form = new FormData();
       form.set("file", file);
       const p = await sasReceive({ data: form });
-      setPreview(p);
       // Ouvert depuis Contrats ou Devis : le type choisi l'emporte sur celui deviné.
-      setDocType(preset.type ?? p.docType);
-      setKeep([]);
-      setManual([]);
-      setDismissed([]);
+      r.start(p, preset.type);
       setTaskStart(Date.now());
-      setReviewStart(Date.now());
-      setNow(Date.now());
       setStep("relecture");
       setTimeout(() => reviewHeading.current?.focus(), 50);
     } catch (e) {
@@ -262,42 +257,13 @@ function SasPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function refresh(next: { keep?: string[]; manual?: { kind: Kind; value: string }[]; docType?: DocType }) {
-    if (!preview) return;
-    const k = next.keep ?? keep;
-    const m = next.manual ?? manual;
-    const d = next.docType ?? docType;
-    setKeep(k);
-    setManual(m);
-    setDocType(d);
-    // Clics rapprochés : seule la réponse à la dernière demande est affichée.
-    const ticket = ++previewTicket.current;
-    try {
-      const next = await sasPreview({ data: { id: preview.id, keep: k, manual: m, docType: d } });
-      if (ticket === previewTicket.current) setPreview(next);
-    } catch (e) {
-      toast.error(errorText(e, "Mise à jour impossible."));
-    }
-  }
-
-  function toggleGroup(originals: string[], masked: boolean) {
-    void refresh({ keep: masked ? keep.filter((k) => !originals.includes(k)) : [...keep, ...originals] });
-  }
-
-  function addTerm(value: string, kind: Kind) {
-    const v = value.trim();
-    if (v.length < 2) return;
-    void refresh({ manual: [...manual, { kind, value: v }], keep: keep.filter((k) => k !== v) });
-    setNewTerm("");
-  }
-
   async function validate() {
     if (!preview) return;
     setBusy(true);
     try {
       const v = await sasValidate({ data: { id: preview.id, keep, manual, docType } });
       setStoredId(v.storedId || null);
-      setReviewSeconds(Math.round((Date.now() - reviewStart) / 1000));
+      setReviewSeconds(Math.round((Date.now() - r.reviewStart) / 1000));
       setValidatedText(v.labeledText);
       setStep("demande");
     } catch (e) {
@@ -372,8 +338,7 @@ function SasPage() {
     try {
       await sasStore({ data: { id: preview.id, keep, manual, docType } });
       toast.success("Document stocké. Retrouvez-le dans « Documents stockés ».");
-      setStep("depot");
-      setPreview(null);
+      reset();
       await router.invalidate();
     } catch (e) {
       toast.error(errorText(e, "Stockage impossible."));
@@ -400,20 +365,14 @@ function SasPage() {
   async function acceptMail(id: string) {
     setBusy(true);
     try {
-      const r = await mailAccept({ data: { id } });
-      toast.success(r.message);
-      if (r.kind === "sas" && r.pendingId) {
+      const res = await mailAccept({ data: { id } });
+      toast.success(res.message);
+      if (res.kind === "sas" && res.pendingId) {
         // Le document est déjà lu et étiqueté côté serveur : on passe à sa relecture.
-        const p = await sasPreview({ data: { id: r.pendingId, keep: [], manual: [] } });
-        setPreview(p);
-        setDocType(p.docType);
-        setKeep([]);
-        setManual([]);
-        setDismissed([]);
+        const p = await sasPreview({ data: { id: res.pendingId, keep: [], manual: [] } });
+        r.start(p);
         setStoredName(null);
         setTaskStart(Date.now());
-        setReviewStart(Date.now());
-        setNow(Date.now());
         setStep("relecture");
       }
       await router.invalidate();
@@ -438,7 +397,7 @@ function SasPage() {
     setBusy(true);
     try {
       const doc = await sasStoredForAi({ data: { id } });
-      setPreview(null);
+      r.clear();
       setStoredName(doc.fileName);
       setStoredId(id);
       setValidatedText(doc.labeledText);
@@ -521,9 +480,6 @@ function SasPage() {
     saveBlob(blob, `${(preview?.fileName ?? storedName ?? "document").replace(/\.[^.]+$/, "")} - reponse IA.txt`);
   }
 
-  const elapsed = Math.max(0, Math.round((now - reviewStart) / 1000));
-  const suspects = (preview?.suspects ?? []).filter((s) => !dismissed.includes(s));
-  const groupeChoisi = preview?.groups.find((g) => g.label === preuve) ?? preview?.groups[0];
   const stepIndex = step === "document" ? 3 : STEPS.findIndex((s) => s.id === step);
   const offerDocument = promptId in NEW_DOCUMENT_PROMPTS || placeholdersOf(answer).length > 0;
 
@@ -577,7 +533,7 @@ function SasPage() {
             onDrop={(e) => {
               e.preventDefault();
               setDragging(false);
-              void receive(e.dataTransfer.files[0]);
+              recevoirPlusieurs(e.dataTransfer.files);
             }}
             className="jm-drop jm-drop--fiche"
             data-survol={dragging}
@@ -585,10 +541,11 @@ function SasPage() {
             <input
               type="file"
               accept={SAS_ACCEPT}
+              multiple
               className="sr-only"
               disabled={busy}
               onChange={(e) => {
-                void receive(e.target.files?.[0]);
+                recevoirPlusieurs(e.target.files);
                 e.target.value = "";
               }}
             />
@@ -604,7 +561,7 @@ function SasPage() {
               </svg>
             </span>
             <p className="jm-drop__titre">
-              {busy ? "Lecture et étiquetage… (un scan peut prendre quelques secondes par page)" : "Déposez un PDF, un Word, un scan ou une photo"}
+              {busy ? "Lecture et étiquetage… (un scan peut prendre quelques secondes par page)" : `Déposez jusqu'à ${MAX_LOT} documents : PDF, Word, scan ou photo`}
             </p>
             <p className="jm-drop__sous">
               Vos noms sont masqués, la lecture se fait ici. Rien ne part sur le réseau.
@@ -709,200 +666,39 @@ function SasPage() {
       )}
 
       {step === "relecture" && preview && (
-        <section aria-labelledby="relecture-title" className="jm-verif">
-          <div className="jm-carte">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 id="relecture-title" ref={reviewHeading} tabIndex={-1} className="jm-fiche__titre focus:outline-none">
-                  Vérifiez ce qui sera masqué
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">{preview.fileName}</p>
-              </div>
-              <p
-                className={`rounded-md px-3 py-1 font-mono text-sm ${elapsed <= REVIEW_TARGET_S ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}
-                aria-label={`Temps de relecture : ${duration(elapsed)}`}
-              >
-                ⏱ {duration(elapsed)}
-              </p>
-            </div>
-
-            <label className="mt-4 block text-sm font-medium" htmlFor="doc-type">Type de document</label>
-            <select
-              id="doc-type"
-              value={docType}
-              onChange={(e) => void refresh({ docType: e.target.value as DocType })}
-              className="mt-1 flex h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        <RelectureDocument r={r} headingRef={reviewHeading} position={lot}>
+          <Button className="w-full" disabled={busy || preview.leaks.length > 0} onClick={() => void validate()}>
+            Valider et demander à l'IA
+          </Button>
+          <Button
+            className="mt-2 w-full"
+            variant="outline"
+            disabled={busy || preview.leaks.length > 0}
+            onClick={() => void storeOnly()}
+          >
+            Enregistrer seulement
+          </Button>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Enregistre le fichier et sa version étiquetée dans la base, sans rien envoyer à l'IA.
+            {fileAttente.length > 0 ? ` Le document suivant s'ouvre ensuite (${fileAttente.length} en attente).` : ""}
+          </p>
+          <Button className="mt-2 w-full" variant="ghost" onClick={reset}>
+            {fileAttente.length > 0 ? "Passer ce document" : "Abandonner ce document"}
+          </Button>
+          {fileAttente.length > 0 && (
+            <Button
+              className="mt-2 w-full"
+              variant="ghost"
+              onClick={() => {
+                setFileAttente([]);
+                setLot({ index: 0, total: 0 });
+                toast.success("Documents en attente abandonnés : rien n'a été lu.");
+              }}
             >
-              {Object.entries(DOC_TYPES).map(([id, label]) => (
-                <option key={id} value={id}>{label}</option>
-              ))}
-            </select>
-
-            {preview.duplicate && (
-              <p role="status" className="mt-4 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900">
-                Attention : {preview.duplicate.count > 1 ? `${preview.duplicate.count} documents portent` : "un document porte"} déjà
-                ce nom dans « Documents » (le plus récent enregistré le{" "}
-                {new Date(preview.duplicate.lastAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}).
-                Valider en créera un exemplaire de plus. S'il s'agit du même document, abandonnez et utilisez celui
-                déjà enregistré.
-              </p>
-            )}
-            {preview.ocr && (
-              <p className="mt-4 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900">
-                Document scanné : son texte a été lu par reconnaissance de caractères, sur cet ordinateur. Une lettre
-                mal lue peut faire échapper un nom au masquage : regardez la liste avec attention.
-                {preview.truncated && " Seules les 15 premières pages ont été lues."}
-              </p>
-            )}
-            {preview.author && (
-              <p className="mt-4 rounded-md bg-secondary px-3 py-2 text-sm">
-                Auteur indiqué dans les propriétés du fichier : <strong>{preview.author}</strong>. Il est recherché et
-                masqué dans le texte ; seul le texte part vers l'IA, jamais le fichier.
-              </p>
-            )}
-
-            <ZonePreuve groupe={groupeChoisi} nombre={preview.groups.length} />
-
-            <details className="mt-6 rounded-md border border-border">
-              <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Voir le texte qui sera envoyé</summary>
-              <pre className="max-h-96 overflow-auto whitespace-pre-wrap border-t border-border p-3 text-xs">{preview.labeledText}</pre>
-            </details>
-          </div>
-
-          <aside className="jm-verif__cote">
-            <div className="jm-carte">
-              <h3 className="jm-carte__titre">Ce qui sera masqué</h3>
-            <p className="mt-4 text-sm text-muted-foreground">
-              Décochez un élément masqué à tort. Chaque étiquette remplace toujours la même personne ou entreprise.
-            </p>
-            {KIND_ORDER.filter((k) => preview.groups.some((g) => g.kind === k)).map((kind) => (
-              <fieldset key={kind} className="mt-4">
-                <legend className="text-sm font-semibold">{KIND_LABELS[kind]}</legend>
-                <ul className="mt-1 divide-y divide-border rounded-md border border-border">
-                  {preview.groups
-                    .filter((g) => g.kind === kind)
-                    .map((g) => (
-                      <li
-                        key={g.label}
-                        onClick={() => setPreuve(g.label)}
-                        data-choisi={groupeChoisi?.label === g.label}
-                        className="jm-decision"
-                      >
-                        <input
-                          type="checkbox"
-                          id={`g-${g.label}`}
-                          checked
-                          onChange={() => toggleGroup(g.originals, false)}
-                          className="size-4 accent-primary"
-                        />
-                        <label htmlFor={`g-${g.label}`} className="flex flex-1 flex-wrap items-baseline gap-x-3">
-                          <span className="font-medium">{g.originals.join(" / ")}</span>
-                          <span className="font-mono text-xs text-muted-foreground">[{g.label}]</span>
-                        </label>
-                        <span className="text-xs text-muted-foreground">×{g.count}</span>
-                      </li>
-                    ))}
-                </ul>
-              </fieldset>
-            ))}
-            {keep.length > 0 && (
-              <div className="mt-4 text-sm">
-                <p className="font-semibold">Laissés en clair</p>
-                <ul className="mt-1 flex flex-wrap gap-2">
-                  {keep.map((k) => (
-                    <li key={k}>
-                      <button
-                        type="button"
-                        onClick={() => toggleGroup([k], true)}
-                        className="rounded-full border border-border px-3 py-0.5 hover:bg-secondary"
-                        aria-label={`Masquer à nouveau ${k}`}
-                      >
-                        {k} ↺
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            </div>
-
-            <div className="jm-carte">
-              <h3 className="jm-carte__titre">Un oubli ?</h3>
-              <p className="mt-1 text-sm text-muted-foreground">Le terme sera masqué ici et dans tous vos documents suivants.</p>
-              <form
-                className="mt-3 flex flex-col gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addTerm(newTerm, newKind);
-                }}
-              >
-                <label className="sr-only" htmlFor="new-term">Terme à masquer</label>
-                <Input id="new-term" value={newTerm} onChange={(e) => setNewTerm(e.target.value)} placeholder="Nom, entreprise, référence…" />
-                <div className="flex gap-2">
-                  <label className="sr-only" htmlFor="new-kind">Type</label>
-                  <select
-                    id="new-kind"
-                    value={newKind}
-                    onChange={(e) => setNewKind(e.target.value as Kind)}
-                    className="h-9 flex-1 rounded-md border border-input bg-transparent px-2 text-sm"
-                  >
-                    {MANUAL_KINDS.map((m) => (
-                      <option key={m.kind} value={m.kind}>{m.label}</option>
-                    ))}
-                  </select>
-                  <Button type="submit" variant="secondary">Masquer</Button>
-                </div>
-              </form>
-            </div>
-
-            <div className="jm-carte">
-              <h3 className="jm-carte__titre">Mots à vérifier</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Mots avec une majuscule qui n'ont pas été masqués. Un nom de personne ou d'entreprise ? Masquez-le.
-              </p>
-              {suspects.length === 0 ? (
-                <p className="mt-3 text-sm">Aucun mot suspect.</p>
-              ) : (
-                <ul className="mt-3 flex flex-col gap-2">
-                  {suspects.map((w) => (
-                    <li key={w} className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="flex-1 font-medium">{w}</span>
-                      <Button size="sm" variant="outline" onClick={() => addTerm(w, "PERSONNE")}>Personne</Button>
-                      <Button size="sm" variant="outline" onClick={() => addTerm(w, "ENTREPRISE")}>Entreprise</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setDismissed([...dismissed, w])} aria-label={`${w} peut rester visible`}>
-                        OK
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div className="jm-carte">
-              {preview.leaks.length > 0 && (
-                <p role="alert" className="mb-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                  Encore visible dans le texte : {preview.leaks.join(", ")}. Masquez-le avant de continuer.
-                </p>
-              )}
-              <Button className="w-full" disabled={busy || preview.leaks.length > 0} onClick={() => void validate()}>
-                Valider et demander à l'IA
-              </Button>
-              <Button
-                className="mt-2 w-full"
-                variant="outline"
-                disabled={busy || preview.leaks.length > 0}
-                onClick={() => void storeOnly()}
-              >
-                Enregistrer seulement
-              </Button>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Enregistre le fichier et sa version étiquetée dans la base, sans rien envoyer à l'IA.
-              </p>
-              <Button className="mt-2 w-full" variant="ghost" onClick={reset}>Abandonner ce document</Button>
-            </div>
-          </aside>
-        </section>
+              {fileAttente.length > 1 ? `Abandonner les ${fileAttente.length} documents en attente` : "Abandonner le document en attente"}
+            </Button>
+          )}
+        </RelectureDocument>
       )}
 
       {step === "demande" && (
@@ -1051,7 +847,9 @@ function SasPage() {
             >
               Autre demande sur ce document
             </Button>
-            <Button variant="ghost" onClick={reset}>Nouveau document</Button>
+            <Button variant="ghost" onClick={reset}>
+              {fileAttente.length > 0 ? `Document suivant (${fileAttente.length} en attente)` : "Nouveau document"}
+            </Button>
           </div>
         </section>
       )}
