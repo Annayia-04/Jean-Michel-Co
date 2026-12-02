@@ -685,6 +685,11 @@
 }
 
 .jm-drop__bouton {
+  /* En ligne, ce bloc ignorait min-height et son libellé reposait sur la ligne de base : il
+     fallait le passer en flex pour que le texte soit réellement au milieu de la pastille. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   padding: 0 22px;
   border: 1px solid var(--ink);
@@ -692,6 +697,7 @@
   background: var(--ink);
   color: #fff;
   font: 500 13.5px/1 var(--sans);
+  text-align: center;
   cursor: pointer;
 }
 
