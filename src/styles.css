@@ -110,26 +110,36 @@
   --sidebar-ring: oklch(0.704 0.04 256.788);
 }
 
+/*
+ * Registre sombre de la DA (docs/02-ux-ui/DA_JEAN_MICHEL.md § 4) — les mêmes valeurs que
+ * `[data-theme="dark"]` de jm.css. Deux sélecteurs, un seul registre : le thème est posé par
+ * `data-theme` sur <html> (src/lib/theme-nuit.ts), `.dark` reste pour le variant Tailwind.
+ * Un jeton déclaré en clair ici doit avoir sa contrepartie sombre dans ce bloc.
+ */
+[data-theme="dark"],
 .dark {
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
+  --background: #14161a;
+  --foreground: #f2ede4;
+  --card: #1e2127;
+  --card-foreground: #f2ede4;
+  --popover: #1e2127;
+  --popover-foreground: #f2ede4;
+  --primary: #ffb74d;
+  --primary-foreground: #14161a; /* 10,46:1 — l'encre de la DA, jamais du blanc */
+  --secondary: #242830;
+  --secondary-foreground: #f2ede4;
+  --muted: #242830;
+  --muted-foreground: #b7b2a8; /* 7,64:1 sur --card */
+  --accent: #242830;
+  --accent-foreground: #ffd08a;
+  --destructive: #f2565f;
+  --destructive-foreground: #14161a;
+  --success: #9fb37a;
+  --warning: #b7791f;
+  --warning-foreground: #ffd08a; /* 8,4:1 sur `bg-warning/20` composité sur --card */
+  --border: #333840;
+  --input: #333840;
+  --ring: #ffb74d;
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
