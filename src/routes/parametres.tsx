@@ -527,10 +527,10 @@ function IaSection({ settings }: { settings: PublicSettings }) {
                 aria-describedby="ollama-model-help"
               />
               <p id="ollama-model-help" className="text-xs text-muted-foreground">
-                Nom du modèle dans Ollama. « mistral:7b » (environ 4,4 Go, 16 Go de mémoire) est le
+                Nom du modèle dans Ollama. « qwen2.5:3b » (environ 2 Go) tient dans 4 Go de mémoire vidéo et tourne sur la carte graphique ;
                 plus petit Mistral et le seul qui reste fluide sur un processeur ; « mistral » (7B,
                 4 Go) est plus précis mais deux fois plus lourd. Pour l'installer :{" "}
-                <code className="font-mono">ollama pull {ollamaModel || "mistral:7b"}</code>
+                <code className="font-mono">ollama pull {ollamaModel || "qwen2.5:3b"}</code>
               </p>
             </div>
             <div className="space-y-2">

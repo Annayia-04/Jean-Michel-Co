@@ -18,10 +18,14 @@ export const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
 // Le plus petit Mistral de la bibliothèque Ollama (3,0 Go, Q4) : c'est celui qui tient sur un
 // poste de bureautique sans carte graphique. « mistral » (7B) reste possible, plus précis mais
 // deux fois plus lourd et sensiblement plus lent sur un processeur.
-// Modèle local par défaut. « ministral-3:3b » a été écarté après essai : il fait tomber le moteur
+// Modèle local par défaut.
+// Mesuré sur le poste de développement (GTX 1050 Ti, 4 Go) : qwen2.5:3b tourne entièrement sur la
+// carte à ~24 jetons/s ; mistral:7b (4,4 Go) déborde de la mémoire vidéo et retombe à 7 jetons/s
+// sur le processeur ; ministral-3:3b fait tomber le moteur (exit 0xe06d7363).
+// Écart assumé à la ligne « Mistral local » : c'est le seul 3B qui tourne ici. À arbitrer côté PO. « ministral-3:3b » a été écarté après essai : il fait tomber le moteur
 // (llama-server, exit 0xe06d7363) sur le poste de développement. « mistral:7b » tourne, lentement :
 // mesuré à 2,4 jetons/s sur ce poste, donc utilisable hors ligne mais pas pour une démonstration.
-export const DEFAULT_OLLAMA_MODEL = "mistral:7b";
+export const DEFAULT_OLLAMA_MODEL = "qwen2.5:3b";
 
 // Ollama doit tourner sur cet ordinateur : on refuse toute autre adresse, pour que « local »
 // reste vrai et que le serveur ne puisse pas être utilisé pour joindre une autre machine.

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { open, rename, unlink } from "node:fs/promises";
+import { totalmem } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import yauzl from "yauzl";
@@ -164,6 +165,11 @@ export async function moteurRepond() {
 
 let processus: ChildProcess | null = null;
 
+/** Mémoire totale de la machine, en Go : sert à choisir la quantification du cache KV. */
+function ramTotaleGo() {
+  return Math.round(totalmem() / 1024 ** 3);
+}
+
 /** Démarre le moteur s'il ne tourne pas déjà, et attend qu'il réponde. */
 export async function demarrerMoteur(attenteMs = 30000) {
   if (await moteurRepond()) return;
@@ -171,7 +177,16 @@ export async function demarrerMoteur(attenteMs = 30000) {
 
   processus = spawn(cheminMoteur(), ["serve"], {
     cwd: dossierMoteur(),
-    env: { ...process.env, OLLAMA_HOST: `127.0.0.1:${PORT_MOTEUR}` },
+    env: {
+      ...process.env,
+      OLLAMA_HOST: `127.0.0.1:${PORT_MOTEUR}`,
+      // Fenêtre d'attention optimisée : sans elle, Ollama refuse la quantification du cache KV.
+      OLLAMA_FLASH_ATTENTION: "1",
+      // Cache KV en fp8 par défaut : moitié moins de mémoire que le fp16, écart de qualité
+      // négligeable. Sur un poste sous 16 Go, le cache entier (int4) prend le relais : encore
+      // deux fois moins de mémoire, au prix d'un peu de finesse sur les longs contextes.
+      OLLAMA_KV_CACHE_TYPE: ramTotaleGo() < 16 ? "q4_0" : "q8_0",
+    },
     stdio: "ignore",
     windowsHide: true,
     detached: false,
