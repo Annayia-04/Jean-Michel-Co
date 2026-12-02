@@ -3306,3 +3306,36 @@ body {
 .jm-fiche__corps {
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
 }
+
+/* ---- dictée du chat : bouton micro et minuterie ---------------------- */
+
+.jmc-saisie__outils button[data-dictee="actif"] {
+  color: var(--primary);
+  background: var(--primary-soft, rgb(154 85 16 / 12%));
+  border-color: var(--primary);
+}
+
+.jmc-saisie__outils button[data-dictee="erreur"] {
+  color: var(--danger, #b3261e);
+}
+
+.jmc-dictee {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 10.5px/1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.jmc-dictee button {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font: inherit;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
