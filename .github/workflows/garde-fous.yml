@@ -1,8 +1,9 @@
 name: Garde-fous
 on:
   pull_request:
+    branches: [dev, main]
   push:
-    branches: [main]
+    branches: [dev, main]
 permissions:
   contents: read
 concurrency:
@@ -56,5 +57,7 @@ jobs:
         run: sh scripts/check-no-real-data.sh --all
       - name: Tests du harnais
         run: python3 -m unittest discover tests/harness -v
+      # Cohérence des références annoncées (consignes, propriétaires, manifeste, index) :
+      # tests/harness/test_ops_docs.py, déjà lancé par l'étape « Tests du harnais ».
       - name: AGENTS.md et CLAUDE.md présents
         run: test -f AGENTS.md && grep -q '@AGENTS.md' CLAUDE.md

@@ -1,0 +1,34 @@
+# Propriétaires proposés. Seul compte GitHub vérifié : Annayia-04 (compte propriétaire observé du dépôt).
+# Le rattachement à la personne désignée (Angélique) est À CONFIRMER dans docs/ops/GOUVERNANCE.md.
+# Ce fichier n'impose rien tout seul : il faut une règle GitHub « Require review from Code Owners »
+# (docs/ops/ADMIN_GITHUB.md). Ne pas inventer de compte ; les rôles non attribués restent dans la gouvernance.
+
+# Règles, gouvernance, références normatives
+/AGENTS.md              @Annayia-04
+/CLAUDE.md              @Annayia-04
+/.claude/               @Annayia-04
+/docs/ops/              @Annayia-04
+/docs/SECURITE.md       @Annayia-04
+/docs/WORKFLOW.md       @Annayia-04
+
+# Workflows, contrôles du harnais, hooks, politique de données
+/.github/               @Annayia-04
+/.githooks/             @Annayia-04
+/scripts/check*         @Annayia-04
+/scripts/install-hooks.sh @Annayia-04
+/tests/harness/         @Annayia-04
+/.gitignore             @Annayia-04
+/.gitattributes         @Annayia-04
+
+# Dépendances et packaging
+/package.json           @Annayia-04
+/package-lock.json      @Annayia-04
+/src-tauri/             @Annayia-04
+/scripts/preparer-*.mjs @Annayia-04
+
+# Stockage, cryptographie, sortie vers les fournisseurs
+/src/server/correspondance.ts @Annayia-04
+/src/server/crypto.ts   @Annayia-04
+/src/server/sas.ts      @Annayia-04
+/src/server/db/         @Annayia-04
+/drizzle/               @Annayia-04

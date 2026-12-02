@@ -11,7 +11,7 @@ Après connexion, quatre espaces :
 - **Contrats** : avenant de passage en CDI, contrat pour un nouveau salarié (données à compléter puis export Word sans nom dans les propriétés du fichier), points de vigilance.
 - **Devis** : analyse d'un devis ou d'un appel d'offres confidentiel.
 
-Détail technique et feuille de route dans `CLAUDE.md`.
+Détail technique dans `CLAUDE.md` (état du code, non un plan). Le produit se nomme **Jean-Michel** ; l'interface peut encore afficher d'anciens noms (écart suivi dans `docs/ops/ECARTS_ET_ARBITRAGES.md`).
 
 ## Règles impératives
 - **Aucun vrai document client dans ce dépôt ni dans un dossier lu par un agent IA** (Claude Code, Codex). Développer uniquement avec `corpus-fictif/`.
@@ -26,3 +26,9 @@ Détail technique et feuille de route dans `CLAUDE.md`.
 ## Outils de test
 - `npm.cmd run corpus` : régénère le corpus fictif (CV, contrats, devis) et sa vérité terrain.
 - `npm.cmd run test:anonymisation` : mesure ce que l'anonymisation masque sur ce corpus, sans base ni IA.
+
+## Humains et IA : un même cadre
+- Règles communes, périmètres de données, branches et revue : [`AGENTS.md`](AGENTS.md) (importé par `CLAUDE.md`).
+- Par où commencer : [`docs/ops/CONTEXT_INDEX.md`](docs/ops/CONTEXT_INDEX.md) · gouvernance : [`docs/ops/GOUVERNANCE.md`](docs/ops/GOUVERNANCE.md) · tâches : [`docs/TACHES.md`](docs/TACHES.md) · sécurité : [`docs/SECURITE.md`](docs/SECURITE.md).
+- Travail : branche depuis `dev`, PR vers `dev`, jamais de push direct sur `dev` ni `main`.
+- Garde-fous locaux, une fois par clone (Python 3.8+ requis) : `sh scripts/install-hooks.sh` (sous Windows, depuis Git Bash). Contrôle manuel : `sh scripts/check-no-real-data.sh --all`. Tests du harnais : `python3 -m unittest discover tests/harness`.
