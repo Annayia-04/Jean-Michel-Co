@@ -18,7 +18,10 @@ export const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
 // Le plus petit Mistral de la bibliothèque Ollama (3,0 Go, Q4) : c'est celui qui tient sur un
 // poste de bureautique sans carte graphique. « mistral » (7B) reste possible, plus précis mais
 // deux fois plus lourd et sensiblement plus lent sur un processeur.
-export const DEFAULT_OLLAMA_MODEL = "ministral-3:3b";
+// Modèle local par défaut. « ministral-3:3b » a été écarté après essai : il fait tomber le moteur
+// (llama-server, exit 0xe06d7363) sur le poste de développement. « mistral:7b » tourne, lentement :
+// mesuré à 2,4 jetons/s sur ce poste, donc utilisable hors ligne mais pas pour une démonstration.
+export const DEFAULT_OLLAMA_MODEL = "mistral:7b";
 
 // Ollama doit tourner sur cet ordinateur : on refuse toute autre adresse, pour que « local »
 // reste vrai et que le serveur ne puisse pas être utilisé pour joindre une autre machine.

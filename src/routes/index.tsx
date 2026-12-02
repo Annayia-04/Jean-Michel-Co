@@ -153,9 +153,6 @@ function Accueil() {
           <p>
             <b>120 s</b> de relecture visée
           </p>
-          <p>
-            <b>00</b> octet envoyé au réseau
-          </p>
         </aside>
 
         <Visite />
