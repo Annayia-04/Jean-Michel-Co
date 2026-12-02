@@ -629,7 +629,10 @@
   display: flex;
   flex-direction: column;
   gap: 22px;
-  overflow: hidden;
+  /* La feuille est le seul cadre qui défile : le rogner en `hidden` coupait le bas des pages
+     longues sans barre ni indice — une page de réglages se terminait sur une phrase en l'air. */
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .jm-panneau {
