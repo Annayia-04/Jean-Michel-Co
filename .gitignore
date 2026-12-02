@@ -54,3 +54,6 @@ src-tauri/binaries/
 src-tauri/target/
 src-tauri/gen/
 dist-ui/
+
+# Sauvegarde de l ancien dépôt (format sha1), hors versionnement
+.git-sha1.bak/
