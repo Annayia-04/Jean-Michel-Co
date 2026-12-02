@@ -2,7 +2,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import QRCode from "qrcode";
 import { useState } from "react";
 import { toast } from "sonner";
-import { AppShell } from "@/components/AppShell";
+import { PageListe } from "@/components/jm/PageListe";
 import { ChangeOwnPassword } from "@/components/ChangeOwnPassword";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,11 +30,10 @@ function AccountPage() {
   const mustConfigure = require2fa && !user.twoFactorEnabled;
 
   return (
-    <AppShell>
-      <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">Mon compte</h1>
-      <p className="mt-3 text-muted-foreground">
-        {user.name} · {user.email} · {roleLabels[user.role]}
-      </p>
+    <PageListe
+      titre="Mon compte"
+      sous={`${user.name} · ${user.email} · ${roleLabels[user.role]}`}
+    >
       {mustConfigure && (
         <p
           role="alert"
@@ -57,7 +56,7 @@ function AccountPage() {
           <ChangeOwnPassword />
         </aside>
       </div>
-    </AppShell>
+    </PageListe>
   );
 }
 

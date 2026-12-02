@@ -10,6 +10,7 @@ import {
   resetTwoFactor,
   setUserPassword,
 } from "@/server/auth";
+import { estPosteDeTravail } from "@/server/session-poste";
 import { getDb } from "@/server/db/client";
 import { user } from "@/server/db/schema";
 import { logEvent } from "@/server/events";
@@ -66,7 +67,8 @@ export const getAppContext = createServerFn({ method: "GET" }).handler(async () 
   return {
     user: current,
     orgName: s.organisation.name,
-    require2fa: s.securite.require2fa,
+    // Sur un poste, la double authentification n'a pas d'objet : il n'y a qu'une session.
+    require2fa: estPosteDeTravail() ? false : s.securite.require2fa,
     retentionMonths: s.securite.retentionMonths,
   };
 });

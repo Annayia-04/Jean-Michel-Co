@@ -1,0 +1,63 @@
+name: Garde-fous
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+permissions:
+  contents: read
+concurrency:
+  group: garde-fous-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # Le nom du job « donnees-reelles » est le check exigé par la protection de main : ne pas le renommer.
+  donnees-reelles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Le dépôt est en SHA-256 : actions/checkout ne sait pas le récupérer,
+      # on passe donc par git directement (clone détecte le format tout seul).
+      # Commit testé : sur une PR, le commit de FUSION refs/pull/N/merge (main + PR),
+      # sur un push, le commit poussé. Il doit être égal à github.sha ; sur une PR,
+      # la tête de PR (pull_request.head.sha) doit en être un parent.
+      - name: Récupérer le dépôt
+        env:
+          REPO: ${{ github.repository }}
+          REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
+          EXPECTED_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" clone --depth=1 --no-checkout "https://github.com/${REPO}.git" .
+          git -c http.extraheader="$auth" fetch --depth=1 origin "$REF"
+          got=$(git rev-parse FETCH_HEAD)
+          if [ "$got" != "$EXPECTED_SHA" ]; then
+            echo "::error::Commit obtenu pour $REF ($got) différent du commit attendu ($EXPECTED_SHA). La branche a bougé : relance le job."
+            exit 1
+          fi
+          if ! git cat-file -e "${EXPECTED_SHA}^{commit}"; then
+            echo "::error::Objet attendu $EXPECTED_SHA absent après récupération."
+            exit 1
+          fi
+          git checkout -q --detach "$EXPECTED_SHA"
+          if [ -n "$PR_HEAD_SHA" ]; then
+            if ! git cat-file -p HEAD | sed -n 's/^parent //p' | grep -qx "$PR_HEAD_SHA"; then
+              echo "::error::La tête de PR $PR_HEAD_SHA n'est pas un parent du commit de fusion testé."
+              exit 1
+            fi
+            echo "Tête de PR (parent vérifié) : $PR_HEAD_SHA"
+          fi
+          echo "Commit vérifié ($REF) : $(git rev-parse HEAD)"
+          echo "Format des objets : $(git rev-parse --show-object-format)"
+      - name: Python disponible
+        run: python3 --version
+      - name: Aucun chemin interdit (données réelles / secrets)
+        run: sh scripts/check-no-real-data.sh --all
+      - name: Tests du harnais
+        run: python3 -m unittest discover tests/harness -v
+      # Cohérence des références annoncées (consignes, propriétaires, manifeste, index) :
+      # tests/harness/test_ops_docs.py, déjà lancé par l'étape « Tests du harnais ».
+      - name: AGENTS.md et CLAUDE.md présents
+        run: test -f AGENTS.md && grep -q '@AGENTS.md' CLAUDE.md

@@ -34,6 +34,18 @@
   --nav: #efeae0;
   --line: #d6cfc3;
   --control: #8b8378;
+  --drop: #8b8378;
+  --skel: #ece7dd;
+  --skel-2: #f5f2eb;
+  --primary-deep: #7d4408;
+  --primary-ink: #ffffff;
+  --ok-bg: #eaf1e4;
+  --ok-ink: #3f5c2c;
+  --warm: #f7f4ee;
+  --warm-2: #e6dfd2;
+  --warm-dim: #8c877d;
+  --h-line: rgba(20, 22, 26, 0.12);
+  --h-line-strong: rgba(20, 22, 26, 0.24);
   --ink: #14161a;
   --ink2: #5c5850;
   --ink3: #44413b;
@@ -535,23 +547,23 @@
 
 .jm-canvas {
   display: grid;
-  grid-template-columns: 104px minmax(0, 1fr) 432px;
+  grid-template-columns: 104px minmax(0, 1fr) clamp(360px, 30vw, 440px);
   gap: 20px;
   padding: 20px;
   height: 100vh;
-  max-width: 1440px;
+  max-width: 1600px;
   margin: 0 auto;
 }
 
 .jm-rail {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px;
+  gap: 3px;
+  padding: 3px;
   margin-top: 20px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
+  border: 0;
+  border-radius: 8px;
+  background: var(--nav);
   height: fit-content;
   position: sticky;
   top: 20px;
@@ -856,13 +868,13 @@
 }
 
 .jm-btn {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--ink);
-  border-radius: 4px;
-  background: var(--ink);
-  color: var(--surface);
-  font: 500 12px/1 var(--sans);
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 14px/1 var(--sans);
   cursor: pointer;
   transition:
     background 150ms var(--ease),
@@ -985,10 +997,11 @@
 /* Ligne de document en attente de relecture (section « À vérifier »). */
 .jm-ligne {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto auto;
+  grid-template-columns: 20px 40px minmax(0, 1fr) auto 14px;
   align-items: center;
   gap: 10px;
-  padding: 10px 0;
+  padding: 12px;
+  border-radius: 6px;
   border-bottom: 1px solid var(--line);
   text-decoration: none;
   color: inherit;
@@ -2741,4 +2754,321 @@
   .jmc-carte {
     max-height: 55vh;
   }
+}
+
+/* ---- fiches de réglages dans la feuille ----------------------------- */
+
+.jm-fiches {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.jm-fiche__corps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Les contrôles du back reprennent l'habillage de la maquette dans la feuille. */
+.jm-form input:not([type="checkbox"]):not([type="radio"]),
+.jm-form select,
+.jm-form textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+}
+
+.jm-form input:focus-visible,
+.jm-form select:focus-visible,
+.jm-form textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.jm-form label {
+  font: 600 10.5px/1.45 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.jm-form button:not(.jm-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 500 12px/1 var(--sans);
+}
+
+.jm-form button:not(.jm-btn):disabled {
+  opacity: 0.5;
+}
+
+/* Mise en service, dans la colonne de droite. */
+.jm-etapes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font: 13px/1.45 var(--sans);
+}
+
+.jm-etapes li {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+
+.jm-etapes__point {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  font: 600 10px/1 var(--mono);
+  color: var(--ink4);
+}
+
+.jm-etapes li[data-fait="true"] .jm-etapes__point {
+  background: var(--success, #5f6b3a);
+  border-color: var(--success, #5f6b3a);
+  color: #fff;
+}
+
+.jm-etapes__lien {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.jm-etapes__lien:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.jm-etapes em {
+  display: block;
+  font: 12px/1.45 var(--sans);
+  font-style: normal;
+  color: var(--ink2);
+}
+
+/* Mode nuit de la maquette : mêmes noms, valeurs inversées. Activé par l'attribut `data-theme`
+   posé sur <html> depuis le module client (18 h → 6 h), jamais par un style en ligne. */
+[data-theme="dark"] {
+  --stage: #121417;
+  --canvas: #14161a;
+  --canvas-card: #1a1d22;
+  --surface: #1e2127;
+  --surface-2: #242830;
+  --nav: #1a1d22;
+  --skel: #242830;
+  --skel-2: #2c313a;
+  --line: #333840;
+  --control: #6c727a;
+  --drop: #6c727a;
+  --ink: #f2ede4;
+  --ink2: #b7b2a8;
+  --ink3: #d2cdc3;
+  --ink4: #8c877d;
+  --primary: #ffb74d;
+  --primary-deep: #ffd08a;
+  --primary-ink: #14161a;
+  --amber-fill: #ffb74d;
+  --amber-ink: #14161a;
+  --amber-soft: rgba(255, 183, 77, 0.35);
+  --alert: #f2565f;
+  --pending: #f0c86a;
+  --pending-bg: #33290f;
+  --pending-line: #54441e;
+  --ok-bg: #22303e;
+  --ok-ink: #bfd8ee;
+  --warm: #f2ede4;
+  --warm-2: #c9c3b8;
+  --warm-dim: #8e8779;
+  --h-line: rgba(242, 237, 228, 0.14);
+  --h-line-strong: rgba(242, 237, 228, 0.26);
+}
+
+[data-theme="dark"] .jm {
+  color-scheme: dark;
+}
+
+/* ---- gabarit « page de liste » (Steve, ECRANS_NON_DESSINES § 3) ----- */
+
+.jm-page__tete {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.jm-page__titre {
+  margin: 0 0 6px;
+  font: 400 30px/1.2 var(--serif);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.jm-page__sous {
+  margin: 0;
+  max-width: 62ch;
+  font: 14px/1.55 var(--sans);
+  color: var(--ink2);
+}
+
+.jm-tableau {
+  width: 100%;
+  border-collapse: collapse;
+  font: 14px/1.4 var(--sans);
+}
+
+.jm-tableau th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font: 600 11.5px/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink4);
+  text-align: left;
+}
+
+.jm-tableau td {
+  height: 56px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.jm-tableau tbody tr:hover {
+  background: var(--surface-2);
+}
+
+.jm-tableau__nom {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.jm-tableau__nom:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.jm-tableau__meta {
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.jm-liste__vide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 40px 0;
+}
+
+.jm-liste__vide-titre {
+  margin: 0;
+  font: 400 20px/1.3 var(--serif);
+  color: var(--ink);
+}
+
+.jm-liste__vide-texte {
+  margin: 0;
+  max-width: 52ch;
+  font: 13.5px/1.55 var(--sans);
+  color: var(--ink2);
+}
+
+/* Séparateurs de groupes dans le rail : la frontière visible demandée par Steve. */
+.jm-rail__filet {
+  display: block;
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--line);
+}
+
+.jm-rail__groupe {
+  margin: 2px 4px 4px;
+  font: 600 9.5px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink4);
+}
+
+/* Barre de filtres du gabarit : pastilles de 44 px, actif en encre. */
+.jm-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 16px;
+}
+
+.jm-filtre {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink2);
+  font: 500 13px/1 var(--sans);
+  cursor: pointer;
+}
+
+.jm-filtre[data-actif="true"] {
+  background: var(--surface);
+  border-color: var(--control);
+  color: var(--ink);
+}
+
+.jm-filtre__select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 13px/1 var(--sans);
+}
+
+.jm-journal__code {
+  display: inline-block;
+  margin-right: 8px;
+  font: 600 11.5px/1 var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.jm-journal__action {
+  font: 14px/1.45 var(--sans);
+  color: var(--ink);
+}
+
+.jm-journal__texte {
+  margin: 4px 0 0;
+  font: 12.5px/1.5 var(--sans);
+  color: var(--ink2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }

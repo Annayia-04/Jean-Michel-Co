@@ -1,65 +1,77 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ActionCards } from "@/components/ActionCards";
-import { AppShell } from "@/components/AppShell";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { PageListe, TableauListe } from "@/components/jm/PageListe";
+import { sasListStored } from "@/functions/sas";
+import { DOC_TYPES } from "@/lib/sas";
 
+// Devis et appels d'offres, sur le gabarit « page de liste » (ECRANS_NON_DESSINES.md § 3).
+// Ce sont les documents déjà rangés dont le type est devis ou appel d'offres : la page ne fabrique
+// aucune donnée, elle montre ce que la base contient et renvoie vers la demande à l'assistant.
 export const Route = createFileRoute("/devis")({
+  loader: () => sasListStored(),
   head: () => ({
-    meta: [{ name: "description", content: "Devis et appels d'offres : analyse avec l'IA sans révéler clients ni fournisseurs." }],
+    meta: [
+      {
+        name: "description",
+        content:
+          "Devis et appels d'offres : analyse avec l'IA sans révéler clients ni fournisseurs.",
+      },
+    ],
   }),
   component: DevisPage,
 });
 
+const TYPES_DEVIS = new Set(["devis", "appel_offres"]);
+
+function dateCourte(iso: string) {
+  return new Date(iso).toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 function DevisPage() {
+  const documents = Route.useLoaderData();
+  const devis = documents.filter((d) => TYPES_DEVIS.has(d.docType));
+
   return (
-    <AppShell>
-      <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">Devis</h1>
-      <p className="mt-3 max-w-2xl text-muted-foreground">
-        Déposez un devis ou un appel d'offres : clients, fournisseurs, contacts et numéros sont remplacés par des
-        étiquettes avant l'envoi à l'IA, y compris pour un document sous accord de confidentialité.
-      </p>
-      <ActionCards
-        actions={[
-          {
-            title: "Analyser un devis",
-            text: "Prestations incluses et exclues, cohérence des prix, conditions, points à négocier.",
-            type: "devis",
-            demande: "devis",
-          },
-          {
-            title: "Analyser un appel d'offres",
-            text: "Besoin, critères de sélection, exigences, délais, risques et pièces à fournir.",
-            type: "appel_offres",
-            demande: "appel_offres",
-          },
-          {
-            title: "Points de vigilance d'un devis",
-            text: "Engagements, pénalités et clauses à surveiller avant signature.",
-            type: "devis",
-            demande: "vigilance",
-          },
-          {
-            title: "Analyser un contrat d'assurance",
-            text: "Décennale, mutuelle, multirisque : garanties, exclusions, franchises et risques de non-couverture.",
-            type: "assurance",
-            demande: "assurance",
-          },
-          {
-            title: "Analyser un accord de confidentialité",
-            text: "Ce que couvre le NDA, sa durée, ses sanctions, et si vous pouvez confier ces informations à une IA.",
-            type: "nda",
-            demande: "nda",
-          },
-          {
-            title: "Vérifier une facture",
-            text: "Totaux, mentions obligatoires, échéance et pénalités : les anomalies à signaler au fournisseur.",
-            type: "facture",
-            demande: "facture",
-          },
-        ]}
-      />
-      <p className="mt-6 text-sm text-muted-foreground">
-        Bientôt : comparer plusieurs devis à la fois (mutuelle, décennale, travaux).
-      </p>
-    </AppShell>
+    <PageListe
+      titre="Devis et appels d'offres"
+      sous="Clients, fournisseurs, contacts et numéros sont remplacés par des étiquettes avant tout envoi à l'IA, y compris sous accord de confidentialité."
+      action={
+        <Link to="/anonymiser" className="jm-btn">
+          Déposer un devis
+        </Link>
+      }
+    >
+      <TableauListe
+        colonnes={["Document", "Type", "Réponses", "Rangé par", "Date"]}
+        vide={
+          <>
+            <p className="jm-liste__vide-titre">Aucun devis pour le moment</p>
+            <p className="jm-liste__vide-texte">
+              Déposez un devis ou un appel d'offres : il sera étiqueté ici, prêt à être analysé.
+            </p>
+            <Link to="/anonymiser" className="jm-btn">
+              Déposer un document
+            </Link>
+          </>
+        }
+      >
+        {devis.map((d) => (
+          <tr key={d.id}>
+            <td>
+              <Link to="/sas" search={{ stocke: d.id }} className="jm-tableau__nom">
+                {d.fileName}
+              </Link>
+            </td>
+            <td className="jm-tableau__meta">{DOC_TYPES[d.docType] ?? "Document"}</td>
+            <td className="jm-tableau__meta">{d.answers}</td>
+            <td className="jm-tableau__meta">{d.author ?? "—"}</td>
+            <td className="jm-tableau__meta">{dateCourte(d.createdAt)}</td>
+          </tr>
+        ))}
+      </TableauListe>
+    </PageListe>
   );
 }

@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { Coque } from "@/components/jm/Coque";
 import { listCampaigns } from "@/functions/campaigns";
 import { listPendingCandidates, uploadCvs } from "@/functions/candidates";
-import { getGmailStatus, syncGmailNow } from "@/functions/gmail";
 import { sasListStored } from "@/functions/sas";
 import {
   CV_ACCEPT,
@@ -29,13 +28,12 @@ import { campaignAxes, summarizeAxes } from "@/lib/scoring";
 
 export const Route = createFileRoute("/anonymiser")({
   loader: async () => {
-    const [documents, campaigns, pending, gmail] = await Promise.all([
+    const [documents, campaigns, pending] = await Promise.all([
       sasListStored(),
       listCampaigns(),
       listPendingCandidates(),
-      getGmailStatus(),
     ]);
-    return { documents, campaigns, pending, gmail };
+    return { documents, campaigns, pending };
   },
   head: () => ({
     meta: [
@@ -86,7 +84,7 @@ function traitementsEnregistres(): Record<string, TraitementId> {
 }
 
 function Anonymiser() {
-  const { documents, campaigns, pending, gmail } = Route.useLoaderData();
+  const { documents, campaigns, pending } = Route.useLoaderData();
   const navigate = useNavigate();
   const router = useRouter();
 
@@ -106,7 +104,6 @@ function Anonymiser() {
   const [envoi, setEnvoi] = useState(false);
   const [avance, setAvance] = useState(0);
   const [resultats, setResultats] = useState<UploadResult[]>([]);
-  const [releve, setReleve] = useState(false);
   const aRelire = pending.filter((p) => p.status === "a_relire");
 
   function recevoirDocument(fichier: File | undefined) {
@@ -402,63 +399,6 @@ function Anonymiser() {
               ) : null}
             </>
           )}
-
-          <div className="jm-gmail">
-            <p className="jm-gmail__titre">Boîte Gmail</p>
-            {!gmail.configured || !gmail.connected ? (
-              <p className="jm-gmail__texte">
-                La boîte n'est pas encore connectée.{" "}
-                <Link to="/parametres" hash="gmail" className="jm-lien">
-                  La configurer dans les Réglages
-                </Link>
-                .
-              </p>
-            ) : (
-              <>
-                <p className="jm-gmail__texte">
-                  <span className="jm-gmail__point" aria-hidden="true" /> {gmail.address}
-                </p>
-                <p className="jm-gmail__texte">
-                  Les pièces jointes reçues sont relevées{" "}
-                  {gmail.frequency === "manuel"
-                    ? " quand vous cliquez sur « Relever la boîte »"
-                    : gmail.frequency === "15"
-                      ? " toutes les 15 minutes"
-                      : " toutes les heures"}
-                  , puis proposées ici : rien n'est importé sans votre validation.
-                </p>
-                <button
-                  type="button"
-                  className="jm-btn jm-btn--clair"
-                  disabled={releve}
-                  onClick={async () => {
-                    setReleve(true);
-                    try {
-                      const resume = await syncGmailNow();
-                      await router.invalidate();
-                      if (resume.ok) toast.success(resume.message);
-                      else toast.error(resume.message);
-                    } catch (erreur) {
-                      toast.error(erreur instanceof Error ? erreur.message : "La relève a échoué.");
-                    } finally {
-                      setReleve(false);
-                    }
-                  }}
-                >
-                  {releve ? "Relève en cours…" : "Relever la boîte"}
-                </button>
-              </>
-            )}
-            <ul className="jm-gmail__labels">
-              {ouvertes
-                .filter((c) => c.gmailLabel)
-                .map((c) => (
-                  <li key={c.id}>
-                    <span>{c.gmailLabel}</span> → {c.title}
-                  </li>
-                ))}
-            </ul>
-          </div>
         </section>
       ) : (
         <label

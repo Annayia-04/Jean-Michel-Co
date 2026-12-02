@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { open, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -16,7 +18,11 @@ import { dataDir } from "./data-dir";
 // Le téléchargement est repris par tranche (HTTP Range) : un réseau qui lâche au bout d'1 Go ne
 // fait pas repartir de zéro.
 
-const URL_MOTEUR = "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip";
+// Version figée et empreinte vérifiée (R5). « latest » faisait entrer n'importe quelle version
+// publiée la nuit précédente, sans moyen de savoir si le fichier reçu était bien le leur.
+const VERSION_MOTEUR = "0.40.19";
+const EMPREINTE_MOTEUR = "0114b9f103d783b96f14390cf7f11d0fa360040b3ee9941f370fdee503cca308";
+const URL_MOTEUR = `https://github.com/ollama/ollama/releases/download/v${VERSION_MOTEUR}/ollama-windows-amd64.zip`;
 const PORT_MOTEUR = 11434;
 
 export type Progression = (etape: string, avance: number, total: number, texte?: string) => void;
@@ -86,7 +92,25 @@ export async function telechargerMoteur(onProgress: Progression) {
     throw new Error("Téléchargement interrompu. Relancez : il reprendra où il s'est arrêté.");
   }
   await rename(partiel, zip);
+  await verifierEmpreinte(zip);
   return zip;
+}
+
+/** Calcule l'empreinte du fichier téléchargé et refuse de l'exécuter si elle ne correspond pas. */
+async function verifierEmpreinte(fichier: string) {
+  const empreinte = await new Promise<string>((resoudre, rejeter) => {
+    const hachage = createHash("sha256");
+    const flux = createReadStream(fichier);
+    flux.on("error", rejeter);
+    flux.on("data", (morceau) => hachage.update(morceau));
+    flux.on("end", () => resoudre(hachage.digest("hex")));
+  });
+  if (empreinte !== EMPREINTE_MOTEUR) {
+    await unlink(fichier).catch(() => undefined);
+    throw new Error(
+      `Le fichier du moteur ne correspond pas à l'empreinte attendue pour la version ${VERSION_MOTEUR}. Il a été supprimé : relancez le téléchargement.`,
+    );
+  }
 }
 
 /** Décompresse le zip du moteur, en conservant l'arborescence (les DLL CUDA sont dans des sous-dossiers). */
