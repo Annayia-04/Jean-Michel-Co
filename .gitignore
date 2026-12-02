@@ -1,0 +1,104 @@
+# Politique identique à scripts/check_no_real_data.py (comparée par tests/harness/).
+# L'ORDRE COMPTE : la dernière règle qui correspond l'emporte.
+
+# --- B. Documents, audio, journaux, exports : interdits sauf sous data/fictif/ ---
+exports/
+extractions/
+*.pdf
+*.doc
+*.docx
+*.odt
+*.rtf
+*.xls
+*.xlsx
+*.ods
+*.ppt
+*.pptx
+*.odp
+*.msg
+*.eml
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.oga
+*.opus
+*.flac
+*.aac
+*.wma
+*.webm
+*.amr
+*.log
+# Exceptions explicites : exemples INVENTÉS uniquement (voir data/fictif/README.md)
+!data/fictif/**/exports/
+!data/fictif/**/extractions/
+!data/fictif/**/*.pdf
+!data/fictif/**/*.doc
+!data/fictif/**/*.docx
+!data/fictif/**/*.odt
+!data/fictif/**/*.rtf
+!data/fictif/**/*.xls
+!data/fictif/**/*.xlsx
+!data/fictif/**/*.ods
+!data/fictif/**/*.ppt
+!data/fictif/**/*.pptx
+!data/fictif/**/*.odp
+!data/fictif/**/*.msg
+!data/fictif/**/*.eml
+!data/fictif/**/*.wav
+!data/fictif/**/*.mp3
+!data/fictif/**/*.m4a
+!data/fictif/**/*.ogg
+!data/fictif/**/*.oga
+!data/fictif/**/*.opus
+!data/fictif/**/*.flac
+!data/fictif/**/*.aac
+!data/fictif/**/*.wma
+!data/fictif/**/*.webm
+!data/fictif/**/*.amr
+!data/fictif/**/*.log
+
+# --- A. Toujours interdit, y compris sous data/fictif/ ---
+# Données réelles du client et état d'exécution de l'application
+donnees-reelles/
+données-réelles/
+CV-candidats_source-client/
+Contrats_source-client/
+Mon-Kit*/
+mapping/
+secrets/
+runtime/
+# Tables de correspondance et bases
+*.mapping.*
+*mapping*.json
+*correspondance*
+*.sqlite
+*.sqlite3
+*.db
+# Secrets ; seul « .env.example » (à toute profondeur, valeurs vides) est autorisé
+.env
+.env.*
+*.env
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+id_dsa*
+
+# --- Réglages locaux des outils IA ---
+.claude/settings.local.json
+.codex/local*
+.cursor/local*
+
+# --- Divers ---
+__pycache__/
+*.pyc
+node_modules/
+.venv/
+.DS_Store
+dist/
+build/

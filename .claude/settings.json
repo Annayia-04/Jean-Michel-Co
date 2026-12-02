@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./donnees-reelles/**)",
+      "Read(./mapping/**)",
+      "Read(./secrets/**)",
+      "Read(./runtime/**)",
+      "Read(./Mon-Kit*/**)",
+      "Read(./CV-candidats_source-client/**)",
+      "Read(./Contrats_source-client/**)",
+      "Read(**/*.mapping.*)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Edit(./donnees-reelles/**)",
+      "Edit(./mapping/**)",
+      "Edit(./runtime/**)",
+      "Edit(./.env*)",
+      "Bash(cat *donnees-reelles*)",
+      "Bash(cat *mapping*)",
+      "Bash(cat *.env*)",
+      "Bash(cp *donnees-reelles*)",
+      "Bash(cp *mapping*)",
+      "Bash(git add -f *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git commit --no-verify*)",
+      "Bash(git push * main)",
+      "Bash(rm -rf *)"
+    ],
+    "ask": [
+      "Bash(git push*)",
+      "WebFetch",
+      "Bash(curl *)",
+      "Bash(wget *)"
+    ]
+  }
+}
