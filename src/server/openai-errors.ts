@@ -13,8 +13,13 @@ import {
 export function openAiErrorMessage(error: unknown, model: string) {
   if (error instanceof AuthenticationError)
     return "Clé OpenAI refusée : vérifiez-la dans Paramètres › Intelligence artificielle.";
+  if (error instanceof RateLimitError) {
+    // Le détail d'OpenAI dit quelle limite est atteinte (requêtes ou jetons par minute, par
+    // jour…) : utile pour le diagnostic, et il ne contient aucun contenu de document.
+    console.error(`[openai] limite atteinte · ${error.code ?? "sans code"} · ${error.message}`);
+  }
   if (error instanceof RateLimitError)
-    return error.code === "insufficient_quota"
+    return error.code === "insufficient_quota" || error.code === "credit_balance_exhausted"
       ? "Le crédit du compte OpenAI est épuisé."
       : "Trop de demandes envoyées à OpenAI : réessayez dans une minute.";
   if (error instanceof APIConnectionTimeoutError)

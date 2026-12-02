@@ -535,7 +535,11 @@ function buildUserMessage(
 // Texte étiqueté des documents joints, réparti dans la même limite qu'une lecture de document.
 async function buildJoints(documentIds: string[]) {
   if (!documentIds.length) return "";
-  const per = Math.max(2_400, Math.floor(MAX_DOC_CHARS / documentIds.length));
+  // Au-delà de trois documents (un lot de CV à trier, par exemple), un court extrait suffit à
+  // l'assistant pour choisir quoi faire : le texte complet partirait pour rien et ferait vite
+  // dépasser les limites de débit d'OpenAI. lire_document reste possible pour un document précis.
+  const lot = documentIds.length > 3;
+  const per = lot ? 700 : Math.max(2_400, Math.floor(MAX_DOC_CHARS / documentIds.length));
   const blocks: string[] = [];
   for (const [i, id] of documentIds.entries()) {
     try {
@@ -551,7 +555,10 @@ async function buildJoints(documentIds: string[]) {
       blocks.push(`### Document joint n°${i + 1} : supprimé depuis, illisible.`);
     }
   }
-  return `Documents joints par la personne (déjà relus dans le Sas) :\n\n${blocks.join("\n\n")}`;
+  const intro = lot
+    ? "Documents joints par la personne (déjà relus dans le Sas ; début de chaque document seulement, lire_document donne le texte complet) :"
+    : "Documents joints par la personne (déjà relus dans le Sas) :";
+  return `${intro}\n\n${blocks.join("\n\n")}`;
 }
 
 // ---------- 4. Exécuter la demande validée ----------
