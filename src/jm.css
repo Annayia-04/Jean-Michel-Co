@@ -3186,3 +3186,61 @@
   opacity: 0.35;
   cursor: not-allowed;
 }
+
+/* Les fiches de réglages ne doivent jamais être rognées : un enfant de grille ou de flex a un
+   min-width automatique qui déborde, et `overflow: hidden` coupait alors le texte sans prévenir. */
+.jm-fiches,
+.jm-fiche,
+.jm-fiche__corps,
+.jm-form,
+.jm-form > * {
+  min-width: 0;
+}
+
+.jm-fiche__aide,
+.jm-form label,
+.jm-form p,
+.jm-fiche__titre {
+  overflow-wrap: anywhere;
+}
+
+/* Si un contenu reste plus large que la feuille, on le fait défiler plutôt que le masquer :
+   un rognage silencieux se voit à peine, une barre de défilement se voit. */
+.jm-canvas--simple .jm-bord {
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+/* ---- fenêtres étroites (postes à mise à l'échelle 125–150 %) ---------
+   À trois colonnes, une fenêtre de 900 px de large ne laisse que 443 px à la feuille : le texte
+   des fiches se retrouve rogné. Sous 1 100 px, le panneau de commandes s'efface — c'est une aide,
+   pas le contenu — et la feuille récupère la place. Sous 760 px, le rail passe à l'horizontale. */
+@media (max-width: 1100px) {
+  .jm-canvas {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+
+  .jm-panneau,
+  .jm-pastilleflottante {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .jm-canvas {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .jm-rail {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    margin-top: 0;
+  }
+
+  .jm-nav {
+    flex: 0 0 auto;
+  }
+}
