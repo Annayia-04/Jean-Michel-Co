@@ -219,6 +219,15 @@ function Assistant() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [etat, setEtat] = useState<"libre" | "preparation" | "travail">("libre");
+  // Compteur pendant que l'assistant travaille : une attente longue se voit, l'écran n'est pas figé.
+  const [depuis, setDepuis] = useState(0);
+  useEffect(() => {
+    if (etat !== "travail") return;
+    const debut = Date.now();
+    setDepuis(0);
+    const t = setInterval(() => setDepuis(Math.round((Date.now() - debut) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [etat]);
   const [ajout, setAjout] = useState("");
   const [ajoutType, setAjoutType] = useState<ManualTerm["kind"]>("PERSONNE");
   const [note, setNote] = useState("");
@@ -848,7 +857,7 @@ function Assistant() {
           <p className="jm-assistant__attente" role="status">
             {etat === "preparation"
               ? "Je masque les noms de votre demande…"
-              : "Jean Michel travaille…"}
+              : `Jean Michel travaille… ${depuis} s${depuis >= 30 ? " · avec de longs documents, cela peut prendre jusqu'à deux minutes et demie" : ""}`}
           </p>
         ) : null}
         <div ref={fin} />

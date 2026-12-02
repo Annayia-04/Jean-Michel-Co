@@ -44,6 +44,10 @@ const TTL_MS = 2 * 60 * 60_000;
 const HISTORY_TURNS = 6;
 const MAX_NOTES = 30;
 const MAX_FEEDBACK = 8;
+// Durée totale d'une demande : au-delà, l'assistant s'arrête et le dit, au lieu de laisser
+// l'écran en attente. Le modèle local, bien plus lent, a une marge plus large.
+const BUDGET_MS = { openai: 150_000, ollama: 12 * 60_000 } as const;
+const STEP_TIMEOUT_MS = 90_000;
 export const MAX_JOINTS = 10;
 
 type Approval = {
@@ -523,8 +527,11 @@ export async function runAssistant(approvalId: string, userId: string) {
   const seen = new Set<string>();
   const allowed = new Set<string>();
   let answer = "";
+  const deadline = Date.now() + BUDGET_MS[provider];
 
   for (let i = 0; i < MAX_STEPS && !answer; i++) {
+    const remaining = deadline - Date.now();
+    if (remaining < 5_000) break;
     const last = i === MAX_STEPS - 1;
     const user = buildUserMessage(memory.text, approval.labeled, joints, observations, last);
     // Contrôle de fuite sur tout ce qui va partir, juste avant l'envoi. Pas de repli : on bloque.
@@ -536,17 +543,28 @@ export async function runAssistant(approvalId: string, userId: string) {
       );
     }
     collectLabels(user, allowed);
-    const step = await generateJson(
-      {
-        system: SYSTEM_PROMPT,
-        user,
-        json: { name: "etape_assistant", schema: STEP_SCHEMA },
-        timeoutMs: 120_000,
-        maxRetries: 1,
-        provider,
-      },
-      (v) => stepSchema.parse(v),
-    );
+    let step: Step;
+    try {
+      step = await generateJson(
+        {
+          system: SYSTEM_PROMPT,
+          user,
+          json: { name: "etape_assistant", schema: STEP_SCHEMA },
+          timeoutMs: Math.min(STEP_TIMEOUT_MS, remaining),
+          maxRetries: 0,
+          provider,
+        },
+        (v) => stepSchema.parse(v),
+      );
+    } catch (error) {
+      // Première étape en échec : rien à montrer, l'erreur remonte telle quelle. Plus tard,
+      // on garde ce qui a été fait et on le dit.
+      if (!observations.length) throw error;
+      console.error(
+        `[assistant] étape ${i + 1} en échec · ${error instanceof Error ? error.name : "Erreur"}`,
+      );
+      break;
+    }
     if (step.outil === "repondre") {
       answer = step.reponse.trim() || "Je n'ai pas de réponse à proposer.";
       break;
@@ -565,7 +583,10 @@ export async function runAssistant(approvalId: string, userId: string) {
     observations.push({ outil: step.outil, pensee: step.pensee.slice(0, 200), resultat });
   }
   if (!answer)
-    answer = "Je n'ai pas pu terminer en quelques étapes. Pouvez-vous préciser votre demande ?";
+    answer =
+      Date.now() >= deadline - 5_000
+        ? "L'IA a mis trop de temps à répondre : je me suis arrêté. Réessayez, ou posez une question plus précise (avec moins de documents joints)."
+        : "Je n'ai pas pu terminer en quelques étapes. Pouvez-vous préciser votre demande ?";
 
   // La conversation est gardée en version étiquetée, étiquettes inventées neutralisées.
   const answerLabeled = neutralize(answer, allowed);
