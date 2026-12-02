@@ -3244,3 +3244,61 @@
     flex: 0 0 auto;
   }
 }
+
+/* ---- fenêtre de bureau : plein cadre, sans défilement de page ---------
+   Une application de bureau ne fait pas défiler sa fenêtre : seule la feuille défile. Sans cela,
+   la barre du navigateur apparaît dès qu'un écran dépasse de quelques pixels, et tout l'écran
+   se décale au moindre mouvement. */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+}
+
+.jm {
+  height: 100%;
+  overflow: hidden;
+}
+
+.jm-canvas {
+  height: 100%; /* remplace 100vh : la fenêtre, pas la vue */
+  min-height: 0;
+}
+
+.jm-canvas > * {
+  min-height: 0;
+}
+
+/* Les écrans qui ne sont pas dans la coque (seuil de connexion) gardent leur propre défilement. */
+.jm-seuil {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Rien ne doit être rogné : on préfère un retour à la ligne à une coupure silencieuse. */
+.jm-bord,
+.jm-bord * {
+  min-width: 0;
+}
+
+.jm-bord {
+  overflow-wrap: anywhere;
+}
+
+.jm-form label,
+.jm-form p,
+.jm-form legend,
+.jm-fiche__aide,
+.jm-fiche__titre {
+  white-space: normal;
+}
+
+.jm-cv__reglages,
+.jm-fiche__corps {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
