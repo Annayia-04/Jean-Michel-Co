@@ -26,6 +26,7 @@ import {
 } from "@/functions/assistant";
 import { sasForget, sasListStored, sasReceive, sasStore } from "@/functions/sas";
 import { useRelecture } from "@/hooks/use-relecture";
+import { reprendreFichiers } from "@/lib/fichiers-en-attente";
 import { MAX_FILE_MB } from "@/lib/candidate-types";
 import { KIND_LABELS, KIND_ORDER, SAS_ACCEPT } from "@/lib/sas";
 
@@ -190,7 +191,7 @@ function Assistant() {
     }
   }
 
-  function joindreFichiers(list: FileList | null | undefined) {
+  function joindreFichiers(list: FileList | File[] | null | undefined) {
     const files = Array.from(list ?? []);
     if (!files.length) return;
     const place = MAX_JOINTS - joints.length;
@@ -260,13 +261,17 @@ function Assistant() {
     }
   }
 
-  // Demande tapée sur l'accueil : reprise une seule fois, jamais écrite sur le disque.
+  // Demande tapée et fichiers posés sur l'accueil : repris une seule fois, jamais écrits sur le disque.
+  // Avec des fichiers, leur relecture passe d'abord ; la demande attend dans la saisie.
   useEffect(() => {
+    const deposes = reprendreFichiers();
+    if (deposes.length) joindreFichiers(deposes);
     try {
       const brut = sessionStorage.getItem("jm:demande");
       if (!brut) return;
       sessionStorage.removeItem("jm:demande");
-      void preparer(brut);
+      if (deposes.length) setTexte(brut);
+      else void preparer(brut);
     } catch {
       // Stockage indisponible : la personne retape sa demande.
     }
