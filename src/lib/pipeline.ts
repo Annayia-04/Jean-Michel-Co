@@ -150,8 +150,17 @@ export function describeEvent(type: EventType, details: EventDetails): string {
       return "Données de démonstration réinitialisées";
     case "assistant_demande":
       return `Demande à l'assistant : ${str(details, "etapes")} étape(s), ${str(details, "propositions")} proposition(s)`;
-    case "assistant_action":
-      return `Proposition de l'assistant (${str(details, "action")}) ${str(details, "statut") === "validee" ? "validée" : "refusée"}`;
+    case "assistant_action": {
+      const action = str(details, "action");
+      const statut = str(details, "statut");
+      if (action === "retour") {
+        return `Retour sur une réponse de l'assistant : ${statut === "utile" ? "utile" : "pas utile"}`;
+      }
+      if (action === "carnet") {
+        return `Carnet de l'assistant : note ${statut === "effacee" ? "effacée" : "ajoutée"}`;
+      }
+      return `Proposition de l'assistant (${action}) ${statut === "validee" ? "validée" : "refusée"}`;
+    }
   }
 }
 

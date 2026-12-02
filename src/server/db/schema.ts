@@ -280,3 +280,48 @@ export const verification = pgTable("verification", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   ...timestamps,
 });
+
+// Mémoire de l'assistant Jean Michel. Tout est rangé en version étiquetée ([PERSONNE_1]…) :
+// les vrais noms ne sont remis qu'à l'affichage, sur ce poste, à partir de la table de
+// correspondance (qui, elle, reste hors de la base). Durée de conservation : celle de l'historique.
+export const assistantConversations = pgTable(
+  "assistant_conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    titleLabeled: text("title_labeled").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("assistant_conversations_user_idx").on(t.userId, t.updatedAt)],
+);
+
+export type AssistantStep = { outil: string; pensee: string };
+
+export const assistantMessages = pgTable(
+  "assistant_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => assistantConversations.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["personne", "assistant"] }).notNull(),
+    labeled: text("labeled").notNull(),
+    steps: jsonb("steps").$type<AssistantStep[]>().notNull().default([]),
+    // Retour de la personne sur une réponse : relu à chaque demande pour ajuster l'assistant.
+    feedback: text("feedback", { enum: ["utile", "pas_utile"] }),
+    feedbackNoteLabeled: text("feedback_note_labeled"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("assistant_messages_conversation_idx").on(t.conversationId, t.createdAt)],
+);
+
+// Carnet : choses durables à retenir (préférences, habitudes), partagé par l'organisation.
+export const assistantNotes = pgTable("assistant_notes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  labeled: text("labeled").notNull(),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

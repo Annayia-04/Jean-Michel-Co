@@ -1,12 +1,24 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { decideProposal, prepareRequest, runAssistant } from "@/server/assistant";
+import {
+  addNote,
+  decideProposal,
+  deleteConversation,
+  deleteNote,
+  getConversation,
+  listConversations,
+  listNotes,
+  prepareRequest,
+  runAssistant,
+  setFeedback,
+} from "@/server/assistant";
 import { requireUser } from "./auth";
 
 // Assistant intégré : trois temps, chacun déclenché par la personne.
 // 1. préparer : la demande est pseudonymisée et renvoyée pour être relue ;
 // 2. lancer : la demande validée (gardée telle quelle sur le serveur) part vers l'IA ;
 // 3. décider : chaque action proposée est validée ou refusée, une par une.
+// Plus la mémoire : conversations gardées, carnet de notes, retours sur les réponses.
 
 export const assistantPrepare = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -42,3 +54,58 @@ export const assistantDecide = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().uuid(), accept: z.boolean() }))
   .handler(({ data, context }) => decideProposal(data.id, data.accept, context.user.id));
+
+export const assistantConversations = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(({ context }) => listConversations(context.user.id));
+
+export const assistantConversation = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(({ data, context }) => getConversation(data.id, context.user.id));
+
+export const assistantDeleteConversation = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    await deleteConversation(data.id, context.user.id);
+    return { ok: true };
+  });
+
+export const assistantNotes = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(() => listNotes());
+
+export const assistantAddNote = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      text: z.string().trim().min(5, "Note trop courte.").max(500, "500 caractères au plus."),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    await addNote(data.text, context.user.id);
+    return { ok: true };
+  });
+
+export const assistantDeleteNote = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    await deleteNote(data.id, context.user.id);
+    return { ok: true };
+  });
+
+export const assistantFeedback = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      messageId: z.string().uuid(),
+      value: z.enum(["utile", "pas_utile"]),
+      note: z.string().trim().max(500, "500 caractères au plus.").default(""),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    await setFeedback(data.messageId, data.value, data.note, context.user.id);
+    return { ok: true };
+  });

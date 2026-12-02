@@ -1,7 +1,7 @@
 import { lt, sql } from "drizzle-orm";
 import { TRASH_DAYS } from "../lib/candidate-types";
 import { getDb } from "./db/client";
-import { campaigns, candidates, events, sasDocuments } from "./db/schema";
+import { assistantConversations, campaigns, candidates, events, sasDocuments } from "./db/schema";
 import { getStoredSettings } from "./settings";
 
 // Suppressions automatiques, au plus une fois par heure :
@@ -35,4 +35,8 @@ export async function purgeExpired() {
   await db
     .delete(sasDocuments)
     .where(lt(sasDocuments.deletedAt, sql`now() - make_interval(days => ${TRASH_DAYS})`));
+  // Conversations de l'assistant : même durée de conservation, comptée depuis le dernier échange.
+  await db
+    .delete(assistantConversations)
+    .where(lt(assistantConversations.updatedAt, sql`now() - make_interval(months => ${months})`));
 }

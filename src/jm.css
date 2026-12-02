@@ -1929,3 +1929,89 @@
   flex: 1;
   min-width: 180px;
 }
+
+/* Mémoire de l'assistant : conversations, carnet, retours */
+.jm-assistant__memoire {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.jm-assistant__tiroir {
+  flex: 1 1 260px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font: 13.5px/1.5 var(--sans);
+  color: var(--ink);
+}
+
+.jm-assistant__tiroir summary {
+  cursor: pointer;
+  font: 600 10.5px/2 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.jm-assistant__tiroir[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jm-assistant__liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.jm-assistant__liste li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.jm-assistant__liste li[data-active] {
+  background: var(--canvas-card);
+}
+
+.jm-assistant__liste-titre {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jm-assistant__liste-date {
+  font: 11px/1 var(--mono);
+  color: var(--ink2);
+}
+
+.jm-assistant__retour {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.jm-assistant__retour-boutons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jm-assistant__retour-boutons .jm-btn[aria-pressed="true"] {
+  border-color: var(--ink);
+  font-weight: 600;
+}
