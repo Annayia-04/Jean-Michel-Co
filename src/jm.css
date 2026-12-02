@@ -26,28 +26,31 @@
 }
 
 :root {
-  --stage: #f7f4ee;
-  --canvas: #f6f3ed;
-  --canvas-card: #ece7dd;
+  /* Papier froid, encre bleue : on quitte le beige chaud, qui donnait à l'application
+     l'allure d'un gabarit générique. Les valeurs sont volontairement peu saturées :
+     l'écran doit se lire comme un dossier, pas comme une affiche. */
+  --stage: #e9ecef;
+  --canvas: #f5f7f9;
+  --canvas-card: #e6eaef;
   --surface: #ffffff;
-  --surface-2: #f5f2eb;
-  --nav: #efeae0;
-  --line: #d6cfc3;
-  --control: #8b8378;
-  --ink: #14161a;
-  --ink2: #5c5850;
-  --ink3: #44413b;
-  --ink4: #8c877d;
-  --primary: #9a5510;
-  --amber-fill: #f0a32e;
-  --amber-ink: #241606;
-  --amber-soft: rgba(200, 124, 32, 0.42);
-  --alert: #b3232c;
-  --pending: #8a5a00;
-  --pending-bg: #fbf1d8;
-  --pending-line: #e8d5a6;
+  --surface-2: #eff2f6;
+  --nav: #edf0f4;
+  --line: #ccd3dd;
+  --control: #79838f;
+  --ink: #0e1418;
+  --ink2: #47525c;
+  --ink3: #323b44;
+  --ink4: #838d99;
+  --primary: #1c4b76;
+  --amber-fill: #1c4b76;
+  --amber-ink: #ffffff;
+  --amber-soft: rgba(28, 75, 118, 0.28);
+  --alert: #a8261f;
+  --pending: #7a5f16;
+  --pending-bg: #f6f1de;
+  --pending-line: #ddd0a4;
 
-  --serif: "JM Serif", Fraunces, "Iowan Old Style", Georgia, serif;
+  --serif: "JM Sans", "Segoe UI", -apple-system, sans-serif;
   --sans: "JM Sans", "DM Sans", "Segoe UI", -apple-system, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Mono", Consolas, "Courier New", monospace;
 
@@ -1747,4 +1750,41 @@
   list-style: none;
   font: 11.5px/1.6 var(--mono);
   color: var(--ink2);
+}
+
+/* Titres : graisse et serrage à la place du serif. */
+.jm-seuil__titre,
+.jm-cv__titre,
+.jm-bord__head,
+.jm-fiche__titre,
+.jm-visite__titre,
+.jm-traitement__titre,
+.jm-seuil__boite h1,
+.jm-panneau__titre {
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}
+
+/* Un bouton centre toujours son contenu, quel que soit son conteneur. */
+.jm-btn,
+.jm-btn--clair {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+
+/* Les actions d'une section se centrent sous le contenu. */
+.jm-cv__liste,
+.jm-fiche__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.jm-fiche__actions {
+  flex-direction: row;
+  justify-content: center;
 }

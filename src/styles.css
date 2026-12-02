@@ -72,28 +72,28 @@
   /* Palette de la maquette V2 (docs/02-ux-ui). Les écrans d'origine du back peignent avec ces
      jetons (bg-background, text-foreground, border-border…) : en les remappant ici, tout l'espace
      de travail prend la direction artistique sans réécrire un seul de ces écrans. */
-  --background: #f6f3ed;
-  --foreground: #14161a;
+  --background: #f5f7f9;
+  --foreground: #0e1418;
   --card: #ffffff;
-  --card-foreground: #14161a;
+  --card-foreground: #0e1418;
   --popover: #ffffff;
-  --popover-foreground: #14161a;
-  --primary: #a85d11;
+  --popover-foreground: #0e1418;
+  --primary: #1c4b76;
   --primary-foreground: #ffffff;
-  --secondary: #f5f2eb;
-  --secondary-foreground: #14161a;
-  --muted: #ece7dd;
-  --muted-foreground: #5c5850;
-  --accent: #f7ecd6;
-  --accent-foreground: #6b3c08;
+  --secondary: #eff2f6;
+  --secondary-foreground: #0e1418;
+  --muted: #e6eaef;
+  --muted-foreground: #47525c;
+  --accent: #dbe6f1;
+  --accent-foreground: #17395a;
   --destructive: #8f2f22;
   --destructive-foreground: oklch(0.98 0.008 80);
-  --success: #5f6b3a;
-  --warning: #b7791f;
-  --warning-foreground: #6b4a12;
-  --border: #d6cfc3;
-  --input: #d6cfc3;
-  --ring: #a85d11;
+  --success: #2f6b4f;
+  --warning: #8a6a1f;
+  --warning-foreground: #4d3a0d;
+  --border: #ccd3dd;
+  --input: #ccd3dd;
+  --ring: #1c4b76;
   --shadow-soft: 0 12px 30px -18px color-mix(in oklab, var(--foreground) 35%, transparent);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
