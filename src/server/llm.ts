@@ -24,9 +24,11 @@ export type GenerateOptions = {
 
 // Sur un ordinateur sans carte graphique, une longue réponse peut prendre plusieurs minutes.
 const LOCAL_TIMEOUT_MS = 10 * 60_000;
-// Fenêtre de lecture du modèle local : la valeur par défaut d'Ollama (quelques milliers de
-// jetons) tronquerait sans prévenir un contrat de plusieurs pages.
-const LOCAL_CONTEXT_TOKENS = 16_384;
+// Fenêtre de lecture du modèle local. 16 384 tenait sur le papier, mais sur une carte de 4 Go le
+// cache d'attention occupe alors près de la moitié de la mémoire et la génération s'écroule :
+// mesuré, une demande restait sans réponse après trois minutes. 8 192 suffit à un contrat de
+// plusieurs pages et laisse la carte respirer.
+const LOCAL_CONTEXT_TOKENS = 8_192;
 
 export const NO_OPENAI_KEY =
   "Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle, ou choisissez le modèle local.";
@@ -134,7 +136,13 @@ async function ollamaChat(
           { role: "user", content: options.user },
         ],
         ...(options.json ? { format: options.json.schema } : {}),
-        options: { temperature: options.json ? 0 : 0.3, num_ctx: LOCAL_CONTEXT_TOKENS },
+        options: {
+          temperature: options.json ? 0 : 0.3,
+          num_ctx: LOCAL_CONTEXT_TOKENS,
+          // Plafond de génération : sans lui, un petit modèle part parfois en boucle et dépasse
+          // la minute d'attente alors que la réponse utile tenait en quelques lignes.
+          num_predict: 900,
+        },
       }),
       signal: AbortSignal.timeout(LOCAL_TIMEOUT_MS),
     });
