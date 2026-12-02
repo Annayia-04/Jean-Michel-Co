@@ -313,6 +313,8 @@ export const assistantMessages = pgTable(
     // Retour de la personne sur une réponse : relu à chaque demande pour ajuster l'assistant.
     feedback: text("feedback", { enum: ["utile", "pas_utile"] }),
     feedbackNoteLabeled: text("feedback_note_labeled"),
+    // Documents joints à une demande (déjà relus dans le Sas) : identifiants seulement.
+    documentIds: jsonb("document_ids").$type<string[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("assistant_messages_conversation_idx").on(t.conversationId, t.createdAt)],

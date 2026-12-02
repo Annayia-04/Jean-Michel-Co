@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Coque } from "@/components/jm/Coque";
 import { PanneauDocuments } from "@/components/jm/PanneauDocuments";
+import { RelectureDocument } from "@/components/jm/RelectureDocument";
 import { SimpleMarkdown } from "@/components/SimpleMarkdown";
 import {
   assistantAddNote,
@@ -16,7 +17,10 @@ import {
   assistantPrepare,
   assistantRun,
 } from "@/functions/assistant";
-import { sasListStored } from "@/functions/sas";
+import { sasForget, sasListStored, sasReceive, sasStore } from "@/functions/sas";
+import { useRelecture } from "@/hooks/use-relecture";
+import { MAX_FILE_MB } from "@/lib/candidate-types";
+import { SAS_ACCEPT } from "@/lib/sas";
 
 // Jean Michel, l'assistant : on lui confie une tâche en langage courant.
 // 1. la demande est pseudonymisée et montrée telle qu'elle partira ; la personne la valide ;
@@ -55,8 +59,9 @@ type ProposalState = Result["proposals"][number] & {
   statut: "attente" | "validee" | "refusee" | "encours";
 };
 type Feedback = "utile" | "pas_utile" | null;
+type Joint = { id: string; fileName: string };
 type Message =
-  | { role: "personne"; text: string }
+  | { role: "personne"; text: string; documents: Joint[] }
   | {
       role: "assistant";
       messageId: string;
@@ -78,6 +83,9 @@ const OUTILS: Record<string, string> = {
   proposer_contrat: "Prépare un contrat depuis un modèle",
   proposer_note: "Propose une note pour son carnet",
 };
+
+// Documents joints à une même demande : 10 au plus, comme un dépôt groupé dans le Sas.
+const MAX_JOINTS = 10;
 
 const EXEMPLES = [
   "Quels documents ai-je rangés cette semaine ?",
@@ -217,13 +225,110 @@ function Assistant() {
   const champ = useRef<HTMLTextAreaElement>(null);
   const relecture = useRef<HTMLHeadingElement>(null);
   const fin = useRef<HTMLDivElement>(null);
+  // Documents joints : relus sur place avec la relecture du Sas, sans quitter la page.
+  const rel = useRelecture();
+  const [joints, setJoints] = useState<Joint[]>([]);
+  const [attente, setAttente] = useState<File[]>([]);
+  const [lot, setLot] = useState({ index: 0, total: 0 });
+  const [lecture, setLecture] = useState<string | null>(null);
+  const [survol, setSurvol] = useState(false);
+  const fichiers = useRef<HTMLInputElement>(null);
+  const relectureDoc = useRef<HTMLHeadingElement>(null);
+
+  // Lecture d'un fichier : le texte est lu et étiqueté sur le serveur local, puis relu ici.
+  async function lireFichier(file: File, rest: File[]) {
+    setAttente(rest);
+    if (file.size > MAX_FILE_MB * 1024 * 1024) {
+      toast.error(`« ${file.name} » est trop lourd (${MAX_FILE_MB} Mo au plus).`);
+      suivantFichier(rest);
+      return;
+    }
+    setLecture(file.name);
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      rel.start(await sasReceive({ data: form }));
+      setTimeout(() => relectureDoc.current?.focus(), 50);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Lecture du fichier impossible.");
+      suivantFichier(rest);
+    } finally {
+      setLecture(null);
+    }
+  }
+
+  function suivantFichier(rest: File[] = attente) {
+    const [next, ...others] = rest;
+    if (next) {
+      setLot((l) => ({ ...l, index: l.index + 1 }));
+      void lireFichier(next, others);
+    } else {
+      setAttente([]);
+      setLot({ index: 0, total: 0 });
+      setTimeout(() => champ.current?.focus(), 50);
+    }
+  }
+
+  function joindreFichiers(list: FileList | null | undefined) {
+    const files = Array.from(list ?? []);
+    if (!files.length) return;
+    const place = MAX_JOINTS - joints.length;
+    if (place <= 0) {
+      toast.error(`${MAX_JOINTS} documents joints au plus.`);
+      return;
+    }
+    if (files.length > place) {
+      toast.error(`${place} document(s) de plus au plus : les premiers sont gardés.`);
+    }
+    const choisis = files.slice(0, place);
+    setLot({ index: 1, total: choisis.length });
+    void lireFichier(choisis[0] as File, choisis.slice(1));
+  }
+
+  // Relecture validée : le document est rangé (comme « Enregistrer seulement ») puis joint.
+  async function joindreRelu() {
+    if (!rel.choices) return;
+    setLecture(rel.preview?.fileName ?? "document");
+    try {
+      const stocke = await sasStore({ data: rel.choices });
+      const r = { id: stocke.storedId, fileName: stocke.fileName };
+      setJoints((j) => [...j, r]);
+      rel.clear();
+      toast.success(`« ${r.fileName} » est joint à votre demande et rangé dans Documents.`);
+      void router.invalidate();
+      suivantFichier();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Document non joint.");
+    } finally {
+      setLecture(null);
+    }
+  }
+
+  function abandonnerRelu(tout = false) {
+    if (rel.preview) void sasForget({ data: { id: rel.preview.id } });
+    rel.clear();
+    if (tout) suivantFichier([]);
+    else suivantFichier();
+  }
+
+  function joindreRange(id: string) {
+    const d = documents.find((x) => x.id === id);
+    if (!d || joints.some((j) => j.id === id)) return;
+    if (joints.length >= MAX_JOINTS) {
+      toast.error(`${MAX_JOINTS} documents joints au plus.`);
+      return;
+    }
+    setJoints((j) => [...j, { id: d.id, fileName: d.fileName }]);
+  }
 
   async function preparer(demande: string, manual: ManualTerm[] = []) {
     const text = demande.trim();
     if (text.length < 3) return;
     setEtat("preparation");
     try {
-      const p = await assistantPrepare({ data: { text, conversationId, manual } });
+      const p = await assistantPrepare({
+        data: { text, conversationId, manual, documentIds: joints.map((j) => j.id) },
+      });
       setPrepared({ ...p, original: text, manual });
       setTexte("");
       setTimeout(() => relecture.current?.focus(), 50);
@@ -273,9 +378,11 @@ function Assistant() {
 
   async function valider() {
     if (!prepared) return;
-    const { approvalId, original } = prepared;
+    const { approvalId, original, documents: docs } = prepared;
     setPrepared(null);
-    setMessages((m) => [...m, { role: "personne", text: original }]);
+    // Les documents joints partent avec cette demande : la suivante repart sans pièce jointe.
+    setJoints([]);
+    setMessages((m) => [...m, { role: "personne", text: original, documents: docs }]);
     setEtat("travail");
     try {
       const r = await assistantRun({ data: { approvalId } });
@@ -372,7 +479,7 @@ function Assistant() {
       setMessages(
         rows.map((m) =>
           m.role === "personne"
-            ? { role: "personne", text: m.text }
+            ? { role: "personne", text: m.text, documents: m.documents }
             : {
                 role: "assistant",
                 messageId: m.id,
@@ -428,6 +535,12 @@ function Assistant() {
   }
 
   const occupe = etat !== "libre";
+  const peutJoindre =
+    !occupe &&
+    prepared === null &&
+    rel.preview === null &&
+    lecture === null &&
+    joints.length < MAX_JOINTS;
 
   return (
     <Coque commandes={<PanneauDocuments documents={documents} />} pastille={documents.length}>
@@ -547,6 +660,13 @@ function Assistant() {
             <div key={i} className="jm-assistant__personne">
               <span className="jm-sr">Vous : </span>
               {msg.text}
+              {msg.documents.length ? (
+                <ul className="jm-assistant__joints-message" aria-label="Documents joints">
+                  {msg.documents.map((d) => (
+                    <li key={d.id}>📎 {d.fileName}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : (
             <article key={i} className="jm-assistant__reponse" aria-label="Réponse de Jean Michel">
@@ -623,6 +743,19 @@ function Assistant() {
             ) : (
               <p className="jm-fiche__aide">Aucun nom repéré dans votre demande.</p>
             )}
+            {prepared.documents.length ? (
+              <div>
+                <p className="jm-fiche__aide">
+                  Documents joints : leur version relue dans le Sas, sans les noms, part avec la
+                  demande. Les fichiers eux-mêmes ne partent jamais.
+                </p>
+                <ul className="jm-assistant__joints-message" aria-label="Documents joints">
+                  {prepared.documents.map((d) => (
+                    <li key={d.id}>📎 {d.fileName}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {conversationId ? (
               <p className="jm-fiche__aide">
                 Jean Michel relira aussi la fin de cette conversation, son carnet et vos retours,
@@ -710,10 +843,130 @@ function Assistant() {
         <div ref={fin} />
       </div>
 
-      <form className="jm-composer jm-assistant__saisie" onSubmit={envoyer} autoComplete="off">
+      {lecture ? (
+        <p className="jm-assistant__attente" role="status">
+          Lecture et masquage de « {lecture} »…
+        </p>
+      ) : null}
+
+      <RelectureDocument r={rel} headingRef={relectureDoc} position={lot}>
+        <button
+          type="button"
+          className="jm-btn"
+          style={{ width: "100%" }}
+          disabled={lecture !== null || (rel.preview?.leaks.length ?? 0) > 0}
+          onClick={() => void joindreRelu()}
+        >
+          Joindre à ma demande
+        </button>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Le document relu est rangé dans Documents et joint à votre demande. Rien ne part vers l'IA
+          avant que vous validiez la demande.
+          {attente.length ? ` Le suivant s'ouvre ensuite (${attente.length} en attente).` : ""}
+        </p>
+        <button
+          type="button"
+          className="jm-btn jm-btn--fantome mt-2"
+          style={{ width: "100%" }}
+          onClick={() => abandonnerRelu()}
+        >
+          {attente.length ? "Passer ce document" : "Ne pas joindre ce document"}
+        </button>
+        {attente.length ? (
+          <button
+            type="button"
+            className="jm-btn jm-btn--fantome mt-2"
+            style={{ width: "100%" }}
+            onClick={() => abandonnerRelu(true)}
+          >
+            {attente.length > 1
+              ? `Abandonner celui-ci et les ${attente.length} en attente`
+              : "Abandonner celui-ci et le suivant"}
+          </button>
+        ) : null}
+      </RelectureDocument>
+
+      <form
+        className="jm-composer jm-assistant__saisie"
+        onSubmit={envoyer}
+        autoComplete="off"
+        data-survol={survol}
+        onDragOver={(e) => {
+          if (!peutJoindre) return;
+          e.preventDefault();
+          setSurvol(true);
+        }}
+        onDragLeave={() => setSurvol(false)}
+        onDrop={(e) => {
+          if (!peutJoindre) return;
+          e.preventDefault();
+          setSurvol(false);
+          joindreFichiers(e.dataTransfer.files);
+        }}
+      >
         <label className="jm-composer__label" htmlFor="assistant-demande">
           Votre demande
         </label>
+        {joints.length ? (
+          <ul className="jm-assistant__joints" aria-label="Documents joints à la demande">
+            {joints.map((j) => (
+              <li key={j.id}>
+                <span>📎 {j.fileName}</span>
+                <button
+                  type="button"
+                  disabled={prepared !== null || etat !== "libre"}
+                  aria-label={`Retirer ${j.fileName} de la demande`}
+                  onClick={() => setJoints((all) => all.filter((x) => x.id !== j.id))}
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="jm-assistant__joindre">
+          <input
+            ref={fichiers}
+            id="assistant-fichiers"
+            type="file"
+            multiple
+            accept={SAS_ACCEPT}
+            className="jm-sr"
+            tabIndex={-1}
+            onChange={(e) => {
+              joindreFichiers(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            className="jm-btn jm-btn--clair"
+            disabled={!peutJoindre}
+            onClick={() => fichiers.current?.click()}
+          >
+            📎 Joindre des documents
+          </button>
+          {documents.length ? (
+            <select
+              aria-label="Joindre un document déjà rangé"
+              value=""
+              disabled={!peutJoindre}
+              onChange={(e) => joindreRange(e.target.value)}
+            >
+              <option value="">Ou un document déjà rangé…</option>
+              {documents
+                .filter((d) => !joints.some((j) => j.id === d.id))
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.fileName}
+                  </option>
+                ))}
+            </select>
+          ) : null}
+          <span className="jm-assistant__joindre-aide">
+            {joints.length}/{MAX_JOINTS} · glisser-déposer possible
+          </span>
+        </div>
         <div className="jm-line-row">
           <textarea
             id="assistant-demande"

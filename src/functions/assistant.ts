@@ -39,10 +39,11 @@ export const assistantPrepare = createServerFn({ method: "POST" })
         )
         .max(50)
         .default([]),
+      documentIds: z.array(z.string().uuid()).max(10, "10 documents joints au plus.").default([]),
     }),
   )
   .handler(({ data, context }) =>
-    prepareRequest(data.text, context.user.id, data.conversationId, data.manual),
+    prepareRequest(data.text, context.user.id, data.conversationId, data.manual, data.documentIds),
   );
 
 export const assistantRun = createServerFn({ method: "POST" })

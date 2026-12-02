@@ -2015,3 +2015,84 @@
   border-color: var(--ink);
   font-weight: 600;
 }
+
+/* Documents joints à une demande de l'assistant */
+.jm-assistant__joindre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+
+.jm-assistant__joindre select {
+  min-height: 36px;
+  max-width: 260px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 13.5px/1.4 var(--sans);
+}
+
+.jm-assistant__joindre-aide {
+  font: 11px/1 var(--mono);
+  color: var(--ink2);
+}
+
+.jm-assistant__joints {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jm-assistant__joints li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font: 13px/1.3 var(--sans);
+}
+
+.jm-assistant__joints li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jm-assistant__joints button {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.jm-assistant__joints button:hover:not(:disabled),
+.jm-assistant__joints button:focus-visible {
+  background: var(--canvas-card);
+  color: var(--ink);
+}
+
+.jm-assistant__joints-message {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 12.5px/1.5 var(--sans);
+  color: var(--ink2);
+}
+
+.jm-assistant__saisie[data-survol="true"] {
+  outline: 2px dashed var(--ink2);
+  outline-offset: 4px;
+}
