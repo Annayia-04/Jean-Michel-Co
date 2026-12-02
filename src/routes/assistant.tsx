@@ -1,10 +1,18 @@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import {
+  Avatar,
+  BarreConversations,
+  Etiquete,
+  Fenetre,
+  MessageAssistant,
+  MessagePersonne,
+  type Feedback,
+  type Joint,
+} from "@/components/jm/AssistantUI";
 import { Coque } from "@/components/jm/Coque";
-import { PanneauDocuments } from "@/components/jm/PanneauDocuments";
 import { RelectureDocument } from "@/components/jm/RelectureDocument";
-import { SimpleMarkdown } from "@/components/SimpleMarkdown";
 import {
   assistantAddNote,
   assistantConversation,
@@ -12,7 +20,6 @@ import {
   assistantDecide,
   assistantDeleteConversation,
   assistantDeleteNote,
-  assistantFeedback,
   assistantNotes,
   assistantPrepare,
   assistantRun,
@@ -28,6 +35,8 @@ import { KIND_LABELS, KIND_ORDER, SAS_ACCEPT } from "@/lib/sas";
 // 3. il répond, et chaque action proposée attend un clic « Valider » ou « Refuser ».
 // Mémoire : les conversations se reprennent, le carnet garde des consignes durables, et les
 // retours « Utile » / « Pas utile » sont relus à chaque nouvelle demande.
+// Présentation : celle d'un fil de discussion habituel (conversations à gauche, fil centré,
+// saisie en bas) ; les validations apparaissent en cartes juste au-dessus de la saisie.
 export const Route = createFileRoute("/assistant")({
   loader: async () => {
     const [documents, conversations, notes] = await Promise.all([
@@ -58,8 +67,6 @@ type Result = Awaited<ReturnType<typeof assistantRun>>;
 type ProposalState = Result["proposals"][number] & {
   statut: "attente" | "validee" | "refusee" | "encours";
 };
-type Feedback = "utile" | "pas_utile" | null;
-type Joint = { id: string; fileName: string };
 type Message =
   | { role: "personne"; text: string; documents: Joint[] }
   | {
@@ -72,18 +79,6 @@ type Message =
       feedbackNote: string;
     };
 
-const OUTILS: Record<string, string> = {
-  lister_documents: "Consulte les documents rangés",
-  lire_document: "Lit un document relu",
-  lister_mails: "Regarde les pièces jointes reçues",
-  lister_modeles: "Consulte les modèles de contrat",
-  proposer_rangement: "Prépare un rangement",
-  proposer_brouillon: "Prépare un brouillon",
-  proposer_import_mail: "Prépare l'ouverture d'une pièce jointe",
-  proposer_contrat: "Prépare un contrat depuis un modèle",
-  proposer_note: "Propose une note pour son carnet",
-};
-
 // Documents joints à une même demande : 10 au plus, comme un dépôt groupé dans le Sas.
 const MAX_JOINTS = 10;
 
@@ -92,123 +87,6 @@ const EXEMPLES = [
   "Résume le dernier contrat de travail et ses points de vigilance",
   "Ai-je reçu des pièces jointes par e-mail ?",
 ];
-
-function dateCourte(iso: string) {
-  return new Date(iso).toLocaleDateString("fr-FR", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-// Texte étiqueté avec les étiquettes surlignées : c'est exactement ce qui partira vers l'IA.
-function Etiquete({ text }: { text: string }) {
-  const parts = text.split(/(\[[A-Z_]+_\d+(?:_NOM)?\])/g);
-  return (
-    <>
-      {parts.map((part, i) =>
-        /^\[[A-Z_]+_\d+(?:_NOM)?\]$/.test(part) ? (
-          <span key={i} className="jm-preuve__jeton">
-            {part}
-          </span>
-        ) : (
-          <Fragment key={i}>{part}</Fragment>
-        ),
-      )}
-    </>
-  );
-}
-
-// Retour sur une réponse : relu par l'assistant aux demandes suivantes pour s'ajuster.
-function Retour({
-  messageId,
-  feedback,
-  note,
-  onChange,
-}: {
-  messageId: string;
-  feedback: Feedback;
-  note: string;
-  onChange: (feedback: Feedback, note: string) => void;
-}) {
-  const [ouvert, setOuvert] = useState(false);
-  const [brouillon, setBrouillon] = useState(note);
-  const [envoi, setEnvoi] = useState(false);
-
-  async function envoyer(value: "utile" | "pas_utile", commentaire: string) {
-    setEnvoi(true);
-    try {
-      await assistantFeedback({ data: { messageId, value, note: commentaire } });
-      onChange(value, commentaire);
-      setOuvert(false);
-      toast.success("Merci : j'en tiendrai compte la prochaine fois.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Retour non enregistré.");
-    } finally {
-      setEnvoi(false);
-    }
-  }
-
-  return (
-    <div className="jm-assistant__retour">
-      <div
-        className="jm-assistant__retour-boutons"
-        role="group"
-        aria-label="Cette réponse vous a-t-elle aidé ?"
-      >
-        <button
-          type="button"
-          className="jm-btn jm-btn--clair"
-          aria-pressed={feedback === "utile"}
-          disabled={envoi}
-          onClick={() => void envoyer("utile", "")}
-        >
-          Utile
-        </button>
-        <button
-          type="button"
-          className="jm-btn jm-btn--clair"
-          aria-pressed={feedback === "pas_utile"}
-          aria-expanded={ouvert}
-          disabled={envoi}
-          onClick={() => setOuvert((o) => !o)}
-        >
-          Pas utile
-        </button>
-        {feedback && !ouvert ? (
-          <span className="jm-assistant__statut">
-            {feedback === "utile" ? "Noté utile" : "Noté pas utile"}
-          </span>
-        ) : null}
-      </div>
-      {feedback === "pas_utile" && note && !ouvert ? (
-        <p className="jm-fiche__aide">Votre remarque : {note}</p>
-      ) : null}
-      {ouvert ? (
-        <form
-          className="jm-assistant__ajout"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void envoyer("pas_utile", brouillon.trim());
-          }}
-        >
-          <label htmlFor={`retour-${messageId}`}>Qu'aurait-il fallu ?</label>
-          <input
-            id={`retour-${messageId}`}
-            value={brouillon}
-            maxLength={500}
-            onChange={(e) => setBrouillon(e.target.value)}
-            placeholder="Facultatif : plus court, citer le document…"
-          />
-          <button type="submit" className="jm-btn" disabled={envoi}>
-            Envoyer
-          </button>
-        </form>
-      ) : null}
-    </div>
-  );
-}
 
 function Assistant() {
   const { documents, conversations, notes } = Route.useLoaderData();
@@ -248,6 +126,35 @@ function Assistant() {
   const [detail, setDetail] = useState(false);
   const idRelu = rel.preview?.id;
   useEffect(() => setDetail(false), [idRelu]);
+  // Barre des conversations, carnet et menu « + ».
+  const [barre, setBarre] = useState(true);
+  const [carnet, setCarnet] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const etroit = () => window.matchMedia("(max-width: 900px)").matches;
+  // Petit écran : la barre des conversations commence repliée.
+  useEffect(() => {
+    if (etroit()) setBarre(false);
+  }, []);
+  function fermerBarreSiEtroit() {
+    if (etroit()) setBarre(false);
+  }
+  // Le menu « + » se ferme au clic ailleurs ou avec Échap.
+  useEffect(() => {
+    if (!menu) return;
+    const clic = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
+    };
+    const touche = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(false);
+    };
+    document.addEventListener("mousedown", clic);
+    document.addEventListener("keydown", touche);
+    return () => {
+      document.removeEventListener("mousedown", clic);
+      document.removeEventListener("keydown", touche);
+    };
+  }, [menu]);
 
   // Lecture d'un fichier : le texte est lu et étiqueté sur le serveur local, puis relu ici.
   async function lireFichier(file: File, rest: File[]) {
@@ -561,389 +468,535 @@ function Assistant() {
     rel.preview === null &&
     lecture === null &&
     joints.length < MAX_JOINTS;
+  const vide = messages.length === 0 && !prepared && etat === "libre";
+  // Accueil centré seulement tant que rien n'est en cours (relecture d'un document comprise).
+  const accueil = vide && !rel.preview && !lecture;
+  const titreConversation = conversations.find((c) => c.id === conversationId)?.title;
+  const rangesDispo = documents.filter((d) => !joints.some((j) => j.id === d.id));
+
+  // Zone de saisie qui grandit avec le texte (jusqu'à environ 8 lignes).
+  useEffect(() => {
+    const t = champ.current;
+    if (!t) return;
+    t.style.height = "auto";
+    t.style.height = `${Math.min(t.scrollHeight, 220)}px`;
+  }, [texte]);
 
   return (
-    <Coque commandes={<PanneauDocuments documents={documents} />} pastille={documents.length}>
-      <p className="jm-bord__head">
-        Assistant <span>· une tâche en langage courant, rien sans votre accord</span>
-      </p>
+    <Coque>
+      <div className="jmc" data-barre={barre ? "ouverte" : "fermee"}>
+        <BarreConversations
+          conversations={conversations}
+          actif={conversationId}
+          occupe={occupe}
+          notes={notes.length}
+          onNouvelle={() => {
+            nouvelle();
+            fermerBarreSiEtroit();
+          }}
+          onReprendre={(id) => {
+            void reprendre(id);
+            fermerBarreSiEtroit();
+          }}
+          onSupprimer={(id) => void supprimerConversation(id)}
+          onCarnet={() => setCarnet(true)}
+        />
 
-      <div className="jm-assistant__memoire">
-        <button
-          type="button"
-          className="jm-btn jm-btn--clair"
-          disabled={occupe || (messages.length === 0 && !prepared)}
-          onClick={nouvelle}
+        <section
+          className="jmc-fil"
+          data-vide={accueil}
+          aria-label="Discussion avec Jean Michel"
+          onDragOver={(e) => {
+            if (!peutJoindre || !e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            setSurvol(true);
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+            setSurvol(false);
+          }}
+          onDrop={(e) => {
+            if (!peutJoindre) return;
+            e.preventDefault();
+            setSurvol(false);
+            joindreFichiers(e.dataTransfer.files);
+          }}
         >
-          Nouvelle conversation
-        </button>
-
-        <details className="jm-assistant__tiroir">
-          <summary>Conversations précédentes ({conversations.length})</summary>
-          {conversations.length ? (
-            <ul className="jm-assistant__liste">
-              {conversations.map((c) => (
-                <li key={c.id} data-active={c.id === conversationId || undefined}>
-                  <span className="jm-assistant__liste-titre">{c.title}</span>
-                  <span className="jm-assistant__liste-date">{dateCourte(c.updatedAt)}</span>
-                  <button
-                    type="button"
-                    className="jm-btn jm-btn--clair"
-                    disabled={occupe}
-                    onClick={() => void reprendre(c.id)}
-                  >
-                    Reprendre
-                  </button>
-                  <button
-                    type="button"
-                    className="jm-btn jm-btn--fantome"
-                    disabled={occupe}
-                    aria-label={`Supprimer la conversation « ${c.title} »`}
-                    onClick={() => void supprimerConversation(c.id)}
-                  >
-                    Supprimer
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="jm-fiche__aide">Aucune conversation gardée pour l'instant.</p>
-          )}
-        </details>
-
-        <details className="jm-assistant__tiroir">
-          <summary>Carnet de l'assistant ({notes.length})</summary>
-          <p className="jm-fiche__aide">
-            Ce que Jean Michel doit retenir d'une fois sur l'autre. Il relit ces notes, sans les
-            noms, à chaque demande ; il peut en proposer, vous décidez.
-          </p>
-          {notes.length ? (
-            <ul className="jm-assistant__liste">
-              {notes.map((n) => (
-                <li key={n.id}>
-                  <span className="jm-assistant__liste-titre">{n.text}</span>
-                  <button
-                    type="button"
-                    className="jm-btn jm-btn--fantome"
-                    aria-label={`Effacer la note « ${n.text} »`}
-                    onClick={() => void effacerNote(n.id)}
-                  >
-                    Effacer
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <form className="jm-assistant__ajout" onSubmit={(e) => void ajouterNote(e)}>
-            <label htmlFor="assistant-note">Ajouter une note</label>
-            <input
-              id="assistant-note"
-              value={note}
-              maxLength={500}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Par exemple : réponses courtes, en liste"
-            />
-            <button
-              type="submit"
-              className="jm-btn jm-btn--clair"
-              disabled={note.trim().length < 5}
-            >
-              Ajouter
-            </button>
-          </form>
-        </details>
-      </div>
-
-      <div className="jm-assistant" aria-live="polite">
-        {messages.length === 0 && !prepared && etat === "libre" ? (
-          <section className="jm-carte" aria-labelledby="assistant-intro">
-            <h2 id="assistant-intro" className="jm-fiche__titre">
-              Que puis-je faire pour vous ?
-            </h2>
-            <p className="jm-fiche__aide">
-              Je lis vos documents déjà relus, je regarde les pièces jointes reçues et les modèles
-              de contrat, puis je vous réponds ou je vous propose des actions. Votre demande vous
-              est montrée sans les noms avant de partir.
-            </p>
-            <div className="jm-chips" role="group" aria-label="Exemples de demande">
-              {EXEMPLES.map((e) => (
-                <button key={e} type="button" className="jm-chip" onClick={() => void preparer(e)}>
-                  {e}
-                </button>
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        {messages.map((msg, i) =>
-          msg.role === "personne" ? (
-            <div key={i} className="jm-assistant__personne">
-              <span className="jm-sr">Vous : </span>
-              {msg.text}
-              {msg.documents.length ? (
-                <ul className="jm-assistant__joints-message" aria-label="Documents joints">
-                  {msg.documents.map((d) => (
-                    <li key={d.id}>📎 {d.fileName}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          ) : (
-            <article key={i} className="jm-assistant__reponse" aria-label="Réponse de Jean Michel">
-              {msg.steps.length ? (
-                <ol className="jm-assistant__etapes" aria-label="Étapes suivies">
-                  {msg.steps.map((s, j) => (
-                    <li key={j}>
-                      <b>{OUTILS[s.outil] ?? s.outil}</b>
-                      {s.pensee ? <span> · {s.pensee}</span> : null}
-                    </li>
-                  ))}
-                </ol>
-              ) : null}
-              <div className="jm-assistant__texte">
-                <SimpleMarkdown text={msg.text} />
-              </div>
-              {msg.proposals.map((p) => (
-                <div key={p.id} className="jm-assistant__action" data-statut={p.statut}>
-                  <p>{p.title}</p>
-                  {p.statut === "attente" || p.statut === "encours" ? (
-                    <div className="jm-fiche__actions">
-                      <button
-                        type="button"
-                        className="jm-btn"
-                        disabled={p.statut === "encours"}
-                        onClick={() => void decider(p, true)}
-                      >
-                        Valider
-                      </button>
-                      <button
-                        type="button"
-                        className="jm-btn jm-btn--clair"
-                        disabled={p.statut === "encours"}
-                        onClick={() => void decider(p, false)}
-                      >
-                        Refuser
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="jm-assistant__statut">
-                      {p.statut === "validee" ? "Validée" : "Refusée"}
-                    </p>
-                  )}
-                </div>
-              ))}
-              {msg.messageId ? (
-                <Retour
-                  messageId={msg.messageId}
-                  feedback={msg.feedback}
-                  note={msg.feedbackNote}
-                  onChange={(f, n) => majRetour(msg.messageId, f, n)}
-                />
-              ) : null}
-            </article>
-          ),
-        )}
-
-        {prepared ? (
-          <section className="jm-carte jm-assistant__relecture" aria-labelledby="ce-qui-part">
-            <h2 id="ce-qui-part" className="jm-fiche__titre" tabIndex={-1} ref={relecture}>
-              Voici ce qui partira vers l'IA
-            </h2>
-            <p className="jm-assistant__etiquete">
-              <Etiquete text={prepared.labeled} />
-            </p>
-            {prepared.replacements.length ? (
-              <ul className="jm-assistant__masques" aria-label="Noms masqués">
-                {prepared.replacements.map((r) => (
-                  <li key={r.label}>
-                    <span className="jm-preuve__jeton">[{r.label}]</span> {r.original}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="jm-fiche__aide">Aucun nom repéré dans votre demande.</p>
-            )}
-            {prepared.documents.length ? (
-              <div>
-                <p className="jm-fiche__aide">
-                  Documents joints : leur version relue dans le Sas, sans les noms, part avec la
-                  demande. Les fichiers eux-mêmes ne partent jamais.
-                </p>
-                <ul className="jm-assistant__joints-message" aria-label="Documents joints">
-                  {prepared.documents.map((d) => (
-                    <li key={d.id}>📎 {d.fileName}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {conversationId ? (
-              <p className="jm-fiche__aide">
-                Jean Michel relira aussi la fin de cette conversation, son carnet et vos retours,
-                toujours sans les noms.
-              </p>
-            ) : null}
-            {prepared.suspects.length ? (
-              <div className="jm-assistant__suspects">
-                <p className="jm-fiche__aide">
-                  Mots à vérifier : s'il s'agit d'un nom, masquez-le avant l'envoi.
-                </p>
-                <ul aria-label="Mots à vérifier">
-                  {prepared.suspects.map((mot) => (
-                    <li key={mot}>
-                      <span>{mot}</span>
-                      <button
-                        type="button"
-                        className="jm-btn jm-btn--clair"
-                        onClick={() => masquer({ kind: "PERSONNE", value: mot })}
-                      >
-                        Personne
-                      </button>
-                      <button
-                        type="button"
-                        className="jm-btn jm-btn--clair"
-                        onClick={() => masquer({ kind: "ENTREPRISE", value: mot })}
-                      >
-                        Entreprise
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            <form
-              className="jm-assistant__ajout"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const value = ajout.trim();
-                if (value.length >= 2) masquer({ kind: ajoutType, value });
-              }}
-            >
-              <label htmlFor="assistant-ajout">Masquer aussi</label>
-              <input
-                id="assistant-ajout"
-                value={ajout}
-                onChange={(e) => setAjout(e.target.value)}
-                placeholder="Un nom resté lisible"
-              />
-              <select
-                aria-label="Type du terme à masquer"
-                value={ajoutType}
-                onChange={(e) => setAjoutType(e.target.value as ManualTerm["kind"])}
-              >
-                <option value="PERSONNE">Personne</option>
-                <option value="ENTREPRISE">Entreprise</option>
-                <option value="AUTRE">Autre</option>
-              </select>
-              <button
-                type="submit"
-                className="jm-btn jm-btn--clair"
-                disabled={ajout.trim().length < 2}
-              >
-                Masquer
-              </button>
-            </form>
-            <div className="jm-fiche__actions">
-              <button type="button" className="jm-btn" onClick={() => void valider()}>
-                Valider et envoyer
-              </button>
-              <button type="button" className="jm-btn jm-btn--clair" onClick={modifier}>
-                Modifier
-              </button>
-            </div>
-          </section>
-        ) : null}
-
-        {etat !== "libre" ? (
-          <p className="jm-assistant__attente" role="status">
-            {etat === "preparation"
-              ? "Je masque les noms de votre demande…"
-              : `Jean Michel travaille… ${depuis} s${depuis >= 30 ? " · avec de longs documents, cela peut prendre jusqu'à deux minutes et demie" : ""}`}
-          </p>
-        ) : null}
-        <div ref={fin} />
-      </div>
-
-      {lecture ? (
-        <p className="jm-assistant__attente" role="status">
-          Lecture et masquage de « {lecture} »…
-        </p>
-      ) : null}
-
-      {rel.preview && !vueDetail ? (
-        <section className="jm-carte jm-assistant__express" aria-labelledby="relecture-title">
-          <h2 id="relecture-title" ref={relectureDoc} tabIndex={-1} className="jm-fiche__titre">
-            Masquage prêt
-            {lot.total > 1 ? ` · document ${lot.index} sur ${lot.total}` : ""}
-          </h2>
-          <p className="jm-assistant__express-fichier">📎 {rel.preview.fileName}</p>
-          <p className="jm-fiche__aide">
-            {resumeMasquage
-              ? `Masqués : ${resumeMasquage}.`
-              : "Aucun nom ni coordonnée repéré dans ce document."}{" "}
-            Aucun nom connu ne reste visible.
-          </p>
-          {rel.preview.ocr ? (
-            <p className="jm-assistant__express-alerte">
-              Document scanné : une lettre mal lue peut laisser passer un nom. Un coup d'œil au
-              détail est conseillé.
-            </p>
-          ) : null}
-          {rel.suspects.length ? (
-            <p className="jm-fiche__aide">
-              Mots restés lisibles, à vérifier si l'un d'eux est un nom :{" "}
-              {rel.suspects.slice(0, 8).join(", ")}
-              {rel.suspects.length > 8 ? "…" : ""}
-            </p>
-          ) : null}
-          <div className="jm-fiche__actions">
+          <header className="jmc-tete">
             <button
               type="button"
-              className="jm-btn"
-              disabled={lecture !== null}
-              onClick={() => void joindreRelu()}
+              className="jmc-icone"
+              aria-label={barre ? "Masquer les conversations" : "Afficher les conversations"}
+              aria-expanded={barre}
+              title="Conversations"
+              onClick={() => setBarre((b) => !b)}
             >
-              Valider le masquage
+              ☰
             </button>
-            <button type="button" className="jm-btn jm-btn--clair" onClick={() => setDetail(true)}>
-              Voir le détail
-            </button>
-            <button
-              type="button"
-              className="jm-btn jm-btn--fantome"
-              onClick={() => abandonnerRelu()}
-            >
-              {attente.length ? "Passer ce document" : "Ne pas joindre"}
-            </button>
-            {attente.length ? (
+            <p className="jmc-tete__titre">{titreConversation ?? "Jean Michel"}</p>
+            {messages.length || prepared ? (
               <button
                 type="button"
-                className="jm-btn jm-btn--fantome"
-                onClick={() => abandonnerRelu(true)}
+                className="jmc-icone"
+                aria-label="Nouvelle conversation"
+                title="Nouvelle conversation"
+                disabled={occupe}
+                onClick={nouvelle}
               >
-                {attente.length > 1
-                  ? `Abandonner celui-ci et les ${attente.length} en attente`
-                  : "Abandonner celui-ci et le suivant"}
+                ＋
               </button>
             ) : null}
+          </header>
+
+          {survol ? (
+            <div className="jmc-depot" aria-hidden="true">
+              <p>Déposez vos documents</p>
+              <span>Ils seront relus et masqués avant de rejoindre votre demande.</span>
+            </div>
+          ) : null}
+
+          <div className="jmc-defile" aria-live="polite">
+            <div className="jmc-colonne">
+              {accueil ? (
+                <div className="jmc-accueil">
+                  <Avatar />
+                  <h1>Que puis-je faire pour vous ?</h1>
+                  <p>
+                    Je lis vos documents relus, les pièces jointes reçues et les modèles de contrat.
+                    Vos noms sont masqués avant tout envoi, et rien n'est fait sans votre accord.
+                  </p>
+                </div>
+              ) : null}
+
+              {messages.map((msg, i) =>
+                msg.role === "personne" ? (
+                  <MessagePersonne key={i} text={msg.text} documents={msg.documents} />
+                ) : (
+                  <MessageAssistant
+                    key={i}
+                    text={msg.text}
+                    steps={msg.steps}
+                    messageId={msg.messageId}
+                    feedback={msg.feedback}
+                    feedbackNote={msg.feedbackNote}
+                    onFeedback={(f, n) => majRetour(msg.messageId, f, n)}
+                  >
+                    {msg.proposals.map((p) => (
+                      <div key={p.id} className="jmc-action" data-statut={p.statut}>
+                        <p>{p.title}</p>
+                        {p.statut === "attente" || p.statut === "encours" ? (
+                          <div className="jmc-boutons">
+                            <button
+                              type="button"
+                              className="jm-btn"
+                              disabled={p.statut === "encours"}
+                              onClick={() => void decider(p, true)}
+                            >
+                              Valider
+                            </button>
+                            <button
+                              type="button"
+                              className="jm-btn jm-btn--clair"
+                              disabled={p.statut === "encours"}
+                              onClick={() => void decider(p, false)}
+                            >
+                              Refuser
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="jmc-action__statut">
+                            {p.statut === "validee" ? "✓ Validée" : "Refusée"}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </MessageAssistant>
+                ),
+              )}
+
+              {etat === "travail" ? (
+                <div className="jmc-msg jmc-msg--jm" role="status">
+                  <Avatar />
+                  <p className="jmc-attente">
+                    <span className="jmc-points" aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    Jean Michel travaille… {depuis} s
+                    {depuis >= 30 ? (
+                      <span className="jmc-attente__note">
+                        Avec de longs documents, cela peut prendre jusqu'à deux minutes et demie.
+                      </span>
+                    ) : null}
+                  </p>
+                </div>
+              ) : null}
+              <div ref={fin} />
+            </div>
+          </div>
+
+          <div className="jmc-bas">
+            <div className="jmc-colonne">
+              {lecture ? (
+                <p className="jmc-statut" role="status">
+                  <span className="jmc-points" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  Lecture et masquage de « {lecture} »…
+                </p>
+              ) : null}
+              {etat === "preparation" ? (
+                <p className="jmc-statut" role="status">
+                  <span className="jmc-points" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  Je masque les noms de votre demande…
+                </p>
+              ) : null}
+
+              {rel.preview && !vueDetail ? (
+                <section className="jmc-carte" aria-labelledby="relecture-title">
+                  <h2 id="relecture-title" ref={relectureDoc} tabIndex={-1}>
+                    Masquage prêt
+                    {lot.total > 1 ? ` · document ${lot.index} sur ${lot.total}` : ""}
+                  </h2>
+                  <p className="jmc-carte__fichier">📎 {rel.preview.fileName}</p>
+                  <p className="jmc-carte__aide">
+                    {resumeMasquage
+                      ? `Masqués : ${resumeMasquage}.`
+                      : "Aucun nom ni coordonnée repéré dans ce document."}{" "}
+                    Aucun nom connu ne reste visible.
+                  </p>
+                  {rel.preview.ocr ? (
+                    <p className="jmc-carte__alerte">
+                      Document scanné : une lettre mal lue peut laisser passer un nom. Un coup d'œil
+                      au détail est conseillé.
+                    </p>
+                  ) : null}
+                  {rel.suspects.length ? (
+                    <p className="jmc-carte__aide">
+                      Restés lisibles, à vérifier si l'un d'eux est un nom :{" "}
+                      {rel.suspects.slice(0, 8).join(", ")}
+                      {rel.suspects.length > 8 ? "…" : ""}
+                    </p>
+                  ) : null}
+                  <div className="jmc-boutons">
+                    <button
+                      type="button"
+                      className="jm-btn"
+                      disabled={lecture !== null}
+                      onClick={() => void joindreRelu()}
+                    >
+                      Valider le masquage
+                    </button>
+                    <button
+                      type="button"
+                      className="jm-btn jm-btn--clair"
+                      onClick={() => setDetail(true)}
+                    >
+                      Voir le détail
+                    </button>
+                    <button
+                      type="button"
+                      className="jm-btn jm-btn--fantome"
+                      onClick={() => abandonnerRelu()}
+                    >
+                      {attente.length ? "Passer ce document" : "Ne pas joindre"}
+                    </button>
+                    {attente.length ? (
+                      <button
+                        type="button"
+                        className="jm-btn jm-btn--fantome"
+                        onClick={() => abandonnerRelu(true)}
+                      >
+                        {attente.length > 1
+                          ? `Abandonner celui-ci et les ${attente.length} en attente`
+                          : "Abandonner celui-ci et le suivant"}
+                      </button>
+                    ) : null}
+                  </div>
+                </section>
+              ) : null}
+
+              {prepared ? (
+                <section className="jmc-carte" aria-labelledby="ce-qui-part">
+                  <h2 id="ce-qui-part" tabIndex={-1} ref={relecture}>
+                    Voici ce qui partira vers l'IA
+                  </h2>
+                  <p className="jmc-carte__texte">
+                    <Etiquete text={prepared.labeled} />
+                  </p>
+                  {prepared.replacements.length ? (
+                    <ul className="jmc-masques" aria-label="Noms masqués">
+                      {prepared.replacements.map((r) => (
+                        <li key={r.label}>
+                          <span className="jm-preuve__jeton">[{r.label}]</span> {r.original}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {prepared.documents.length ? (
+                    <div className="jmc-carte__aide">
+                      Avec la version relue, sans les noms, de :
+                      <ul className="jmc-pj">
+                        {prepared.documents.map((d) => (
+                          <li key={d.id}>📎 {d.fileName}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  {prepared.suspects.length ? (
+                    <div className="jmc-suspects">
+                      <p className="jmc-carte__aide">
+                        Mots restés lisibles : s'il s'agit d'un nom, masquez-le.
+                      </p>
+                      <ul aria-label="Mots à vérifier">
+                        {prepared.suspects.map((mot) => (
+                          <li key={mot}>
+                            <span>{mot}</span>
+                            <button
+                              type="button"
+                              className="jm-btn jm-btn--clair"
+                              onClick={() => masquer({ kind: "PERSONNE", value: mot })}
+                            >
+                              Personne
+                            </button>
+                            <button
+                              type="button"
+                              className="jm-btn jm-btn--clair"
+                              onClick={() => masquer({ kind: "ENTREPRISE", value: mot })}
+                            >
+                              Entreprise
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  <details className="jmc-oubli">
+                    <summary>Un nom est resté lisible ?</summary>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const value = ajout.trim();
+                        if (value.length >= 2) masquer({ kind: ajoutType, value });
+                      }}
+                    >
+                      <label htmlFor="assistant-ajout" className="jm-sr">
+                        Terme à masquer
+                      </label>
+                      <input
+                        id="assistant-ajout"
+                        value={ajout}
+                        onChange={(e) => setAjout(e.target.value)}
+                        placeholder="Le nom à masquer"
+                      />
+                      <select
+                        aria-label="Type du terme à masquer"
+                        value={ajoutType}
+                        onChange={(e) => setAjoutType(e.target.value as ManualTerm["kind"])}
+                      >
+                        <option value="PERSONNE">Personne</option>
+                        <option value="ENTREPRISE">Entreprise</option>
+                        <option value="AUTRE">Autre</option>
+                      </select>
+                      <button
+                        type="submit"
+                        className="jm-btn jm-btn--clair"
+                        disabled={ajout.trim().length < 2}
+                      >
+                        Masquer
+                      </button>
+                    </form>
+                  </details>
+                  {conversationId ? (
+                    <p className="jmc-carte__aide">
+                      Jean Michel relira aussi la fin de cette conversation, son carnet et vos
+                      retours, toujours sans les noms.
+                    </p>
+                  ) : null}
+                  <div className="jmc-boutons">
+                    <button type="button" className="jm-btn" onClick={() => void valider()}>
+                      Envoyer
+                    </button>
+                    <button type="button" className="jm-btn jm-btn--clair" onClick={modifier}>
+                      Modifier
+                    </button>
+                  </div>
+                </section>
+              ) : null}
+
+              <form className="jmc-saisie" onSubmit={envoyer} autoComplete="off">
+                {joints.length ? (
+                  <ul className="jmc-joints" aria-label="Documents joints à la demande">
+                    {joints.map((j) => (
+                      <li key={j.id}>
+                        <span>📎 {j.fileName}</span>
+                        <button
+                          type="button"
+                          disabled={prepared !== null || occupe}
+                          aria-label={`Retirer ${j.fileName} de la demande`}
+                          onClick={() => setJoints((all) => all.filter((x) => x.id !== j.id))}
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <label className="jm-sr" htmlFor="assistant-demande">
+                  Votre demande
+                </label>
+                <textarea
+                  id="assistant-demande"
+                  ref={champ}
+                  rows={1}
+                  value={texte}
+                  disabled={occupe || prepared !== null}
+                  placeholder={
+                    prepared
+                      ? "Validez ou modifiez la demande ci-dessus…"
+                      : "Demandez quelque chose à Jean Michel…"
+                  }
+                  onChange={(e) => setTexte(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void preparer(texte);
+                    }
+                  }}
+                />
+                <div className="jmc-saisie__outils">
+                  <div className="jmc-plus" ref={menuRef}>
+                    <button
+                      type="button"
+                      className="jmc-icone jmc-icone--bord"
+                      aria-label="Joindre des documents"
+                      title="Joindre des documents"
+                      aria-haspopup="menu"
+                      aria-expanded={menu}
+                      disabled={!peutJoindre}
+                      onClick={() => setMenu((m) => !m)}
+                    >
+                      ＋
+                    </button>
+                    {menu ? (
+                      <div className="jmc-menu" role="menu">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenu(false);
+                            fichiers.current?.click();
+                          }}
+                        >
+                          📎 Joindre des fichiers…
+                          <span>PDF, Word, scan ou photo · {MAX_JOINTS} au plus</span>
+                        </button>
+                        {rangesDispo.length ? (
+                          <>
+                            <p className="jmc-menu__titre">Documents déjà rangés</p>
+                            <div className="jmc-menu__liste">
+                              {rangesDispo.slice(0, 30).map((d) => (
+                                <button
+                                  key={d.id}
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setMenu(false);
+                                    joindreRange(d.id);
+                                  }}
+                                >
+                                  {d.fileName}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <input
+                      ref={fichiers}
+                      id="assistant-fichiers"
+                      type="file"
+                      multiple
+                      accept={SAS_ACCEPT}
+                      className="jm-sr"
+                      tabIndex={-1}
+                      onChange={(e) => {
+                        joindreFichiers(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </div>
+                  {joints.length ? (
+                    <span className="jmc-saisie__compte">
+                      {joints.length}/{MAX_JOINTS} documents
+                    </span>
+                  ) : null}
+                  <button
+                    type="submit"
+                    className="jmc-envoi"
+                    disabled={!texte.trim() || occupe || prepared !== null}
+                    aria-label="Préparer l'envoi"
+                    title="Préparer l'envoi (Entrée)"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                      <path
+                        d="M9 14V4m0 0-4 4m4-4 4 4"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </form>
+              <p className="jmc-note">
+                Les noms sont masqués et vous relisez chaque demande avant l'envoi. Entrée pour
+                envoyer, Maj + Entrée pour aller à la ligne.
+              </p>
+
+              {accueil ? (
+                <div className="jmc-exemples" role="group" aria-label="Exemples de demande">
+                  {EXEMPLES.map((e) => (
+                    <button key={e} type="button" onClick={() => void preparer(e)}>
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
         </section>
-      ) : null}
+      </div>
 
-      {vueDetail ? (
+      <Fenetre
+        ouverte={vueDetail}
+        titre="Détail du masquage"
+        large
+        fermable={!conflit}
+        onFermer={() => setDetail(false)}
+      >
         <RelectureDocument r={rel} headingRef={relectureDoc} position={lot}>
           <button
             type="button"
             className="jm-btn"
             style={{ width: "100%" }}
-            disabled={lecture !== null || (rel.preview?.leaks.length ?? 0) > 0}
+            disabled={lecture !== null || conflit}
             onClick={() => void joindreRelu()}
           >
             Valider le masquage
           </button>
           <p className="mt-1 text-xs text-muted-foreground">
             Le document relu est rangé dans Documents et joint à votre demande. Rien ne part vers
-            l'IA avant que vous validiez la demande.
-            {attente.length ? ` Le suivant s'ouvre ensuite (${attente.length} en attente).` : ""}
+            l'IA avant que vous envoyiez la demande.
           </p>
           <button
             type="button"
@@ -953,18 +1006,6 @@ function Assistant() {
           >
             {attente.length ? "Passer ce document" : "Ne pas joindre ce document"}
           </button>
-          {attente.length ? (
-            <button
-              type="button"
-              className="jm-btn jm-btn--fantome mt-2"
-              style={{ width: "100%" }}
-              onClick={() => abandonnerRelu(true)}
-            >
-              {attente.length > 1
-                ? `Abandonner celui-ci et les ${attente.length} en attente`
-                : "Abandonner celui-ci et le suivant"}
-            </button>
-          ) : null}
           {!conflit ? (
             <button
               type="button"
@@ -976,123 +1017,49 @@ function Assistant() {
             </button>
           ) : null}
         </RelectureDocument>
-      ) : null}
+      </Fenetre>
 
-      <form
-        className="jm-composer jm-assistant__saisie"
-        onSubmit={envoyer}
-        autoComplete="off"
-        data-survol={survol}
-        onDragOver={(e) => {
-          if (!peutJoindre) return;
-          e.preventDefault();
-          setSurvol(true);
-        }}
-        onDragLeave={() => setSurvol(false)}
-        onDrop={(e) => {
-          if (!peutJoindre) return;
-          e.preventDefault();
-          setSurvol(false);
-          joindreFichiers(e.dataTransfer.files);
-        }}
-      >
-        <label className="jm-composer__label" htmlFor="assistant-demande">
-          Votre demande
-        </label>
-        {joints.length ? (
-          <ul className="jm-assistant__joints" aria-label="Documents joints à la demande">
-            {joints.map((j) => (
-              <li key={j.id}>
-                <span>📎 {j.fileName}</span>
+      <Fenetre ouverte={carnet} titre="Carnet de l'assistant" onFermer={() => setCarnet(false)}>
+        <p className="jmc-carte__aide">
+          Ce que Jean Michel doit retenir d'une fois sur l'autre. Il relit ces notes, sans les noms,
+          à chaque demande ; il peut en proposer, vous décidez.
+        </p>
+        {notes.length ? (
+          <ul className="jmc-notes">
+            {notes.map((n) => (
+              <li key={n.id}>
+                <span>{n.text}</span>
                 <button
                   type="button"
-                  disabled={prepared !== null || etat !== "libre"}
-                  aria-label={`Retirer ${j.fileName} de la demande`}
-                  onClick={() => setJoints((all) => all.filter((x) => x.id !== j.id))}
+                  className="jmc-icone"
+                  aria-label={`Effacer la note « ${n.text} »`}
+                  title="Effacer"
+                  onClick={() => void effacerNote(n.id)}
                 >
                   ✕
                 </button>
               </li>
             ))}
           </ul>
-        ) : null}
-        <div className="jm-assistant__joindre">
+        ) : (
+          <p className="jmc-carte__aide">Aucune note pour l'instant.</p>
+        )}
+        <form className="jmc-notes__ajout" onSubmit={(e) => void ajouterNote(e)}>
+          <label htmlFor="assistant-note" className="jm-sr">
+            Ajouter une note
+          </label>
           <input
-            ref={fichiers}
-            id="assistant-fichiers"
-            type="file"
-            multiple
-            accept={SAS_ACCEPT}
-            className="jm-sr"
-            tabIndex={-1}
-            onChange={(e) => {
-              joindreFichiers(e.target.files);
-              e.target.value = "";
-            }}
+            id="assistant-note"
+            value={note}
+            maxLength={500}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Par exemple : réponses courtes, en liste"
           />
-          <button
-            type="button"
-            className="jm-btn jm-btn--clair"
-            disabled={!peutJoindre}
-            onClick={() => fichiers.current?.click()}
-          >
-            📎 Joindre des documents
+          <button type="submit" className="jm-btn" disabled={note.trim().length < 5}>
+            Ajouter
           </button>
-          {documents.length ? (
-            <select
-              aria-label="Joindre un document déjà rangé"
-              value=""
-              disabled={!peutJoindre}
-              onChange={(e) => joindreRange(e.target.value)}
-            >
-              <option value="">Ou un document déjà rangé…</option>
-              {documents
-                .filter((d) => !joints.some((j) => j.id === d.id))
-                .map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.fileName}
-                  </option>
-                ))}
-            </select>
-          ) : null}
-          <span className="jm-assistant__joindre-aide">
-            {joints.length}/{MAX_JOINTS} · glisser-déposer possible
-          </span>
-        </div>
-        <div className="jm-line-row">
-          <textarea
-            id="assistant-demande"
-            ref={champ}
-            rows={2}
-            value={texte}
-            disabled={etat !== "libre" || prepared !== null}
-            placeholder="Par exemple : prépare un avenant de passage en CDI pour le dernier contrat rangé"
-            onChange={(e) => setTexte(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void preparer(texte);
-              }
-            }}
-          />
-          <button
-            type="submit"
-            className="jm-send"
-            disabled={!texte.trim() || etat !== "libre" || prepared !== null}
-          >
-            <span className="jm-sr">Préparer l'envoi</span>
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-              <path
-                d="M9 14V4m0 0-4 4m4-4 4 4"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        </div>
-      </form>
+        </form>
+      </Fenetre>
     </Coque>
   );
 }

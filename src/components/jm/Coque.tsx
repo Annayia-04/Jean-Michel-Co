@@ -22,13 +22,14 @@ export function Coque({
   pastille = 0,
 }: {
   children: ReactNode;
-  commandes: ReactNode;
+  // Sans colonne de droite (assistant) : la feuille prend toute la largeur.
+  commandes?: ReactNode;
   // Nombre de documents rangés : la pastille (écran 15) est l'état réduit de la colonne de droite.
   pastille?: number;
 }) {
   return (
     <div className="jm">
-      <div className="jm-canvas">
+      <div className={commandes ? "jm-canvas" : "jm-canvas jm-canvas--large"}>
         <nav className="jm-rail" aria-label="Sections">
           {SECTIONS.map((section) => (
             <Link
@@ -48,12 +49,18 @@ export function Coque({
 
         <main className="jm-bord">{children}</main>
 
-        <aside className="jm-panneau" aria-label="Documents et assistant">
-          {commandes}
-        </aside>
+        {commandes ? (
+          <aside className="jm-panneau" aria-label="Documents et assistant">
+            {commandes}
+          </aside>
+        ) : null}
 
         {pastille > 0 ? (
-          <Link to="/dossiers" className="jm-pastilleflottante" aria-label={`${pastille} document${pastille > 1 ? "s" : ""} rangé${pastille > 1 ? "s" : ""}`}>
+          <Link
+            to="/dossiers"
+            className="jm-pastilleflottante"
+            aria-label={`${pastille} document${pastille > 1 ? "s" : ""} rangé${pastille > 1 ? "s" : ""}`}
+          >
             <span aria-hidden="true">▤</span>
             {pastille}
           </Link>
