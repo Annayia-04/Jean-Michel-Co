@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 // Coque à trois colonnes de la maquette V2 (WIREFRAMES_V2 § 0) :
@@ -15,8 +15,20 @@ const SECTIONS = [
   { to: "/dossiers", icone: "▥", libelle: "Dossiers" },
 ] as const;
 
+// Entrées hors maquette : l'espace RH (ATS d'origine) et l'administration. Elles existent bel et
+// bien — les supprimer rendrait les réglages inaccessibles — mais elles sont séparées et nommées,
+// pour que la moitié repeinté ne passe pas pour un oubli (Steve, ECRANS_NON_DESSINES § 4).
+const SECTIONS_RH = [{ to: "/rh", icone: "◇", libelle: "RH" }] as const;
+const SECTIONS_ADMIN = [
+  { to: "/utilisateurs", icone: "◍", libelle: "Comptes" },
+  { to: "/parametres", icone: "⚙", libelle: "Réglages" },
+] as const;
+
 /** Le rail seul : réutilisé par les pages qui n'ont pas de colonne de commandes. */
 export function RailJm() {
+  const { user } = useRouteContext({ from: "__root__" });
+  const admin = user?.role === "admin";
+
   return (
     <nav className="jm-rail" aria-label="Sections">
       {SECTIONS.map((section) => (
@@ -33,6 +45,32 @@ export function RailJm() {
           <span className="jm-nav__t">{section.libelle}</span>
         </Link>
       ))}
+
+      <span className="jm-rail__filet" aria-hidden="true" />
+      <p className="jm-rail__groupe">RH</p>
+      {SECTIONS_RH.map((section) => (
+        <Link key={section.to} to={section.to} className="jm-nav" data-actif="false">
+          <span className="jm-nav__i" aria-hidden="true">
+            {section.icone}
+          </span>
+          <span className="jm-nav__t">{section.libelle}</span>
+        </Link>
+      ))}
+
+      {admin ? (
+        <>
+          <span className="jm-rail__filet" aria-hidden="true" />
+          <p className="jm-rail__groupe">Administration</p>
+          {SECTIONS_ADMIN.map((section) => (
+            <Link key={section.to} to={section.to} className="jm-nav" data-actif="false">
+              <span className="jm-nav__i" aria-hidden="true">
+                {section.icone}
+              </span>
+              <span className="jm-nav__t">{section.libelle}</span>
+            </Link>
+          ))}
+        </>
+      ) : null}
     </nav>
   );
 }

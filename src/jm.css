@@ -2034,3 +2034,19 @@
   font: 13.5px/1.55 var(--sans);
   color: var(--ink2);
 }
+
+/* Séparateurs de groupes dans le rail : la frontière visible demandée par Steve. */
+.jm-rail__filet {
+  display: block;
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--line);
+}
+
+.jm-rail__groupe {
+  margin: 2px 4px 4px;
+  font: 600 9.5px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink4);
+}
