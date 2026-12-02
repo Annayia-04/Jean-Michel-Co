@@ -200,9 +200,35 @@ async function testOllama(url: string, model: string) {
     const names = (data.models ?? []).map((m) => m.name ?? "");
     // « mistral » désigne « mistral:latest » dans Ollama.
     const installed = names.some((n) => n === model || n === `${model}:latest`);
-    return installed
-      ? { ok: true, message: `Ollama répond, modèle ${model} installé sur cet ordinateur.` }
-      : { ok: false, message: ollamaStatusMessage(404, undefined, model) };
+    if (!installed) return { ok: false, message: ollamaStatusMessage(404, undefined, model) };
+
+    // Présent dans la liste ne veut pas dire utilisable : un modèle peut être installé et faire
+    // tomber le moteur au chargement (ministral-3:3b, exit 0xe06d7363, constaté sur ce poste).
+    // On demande donc une génération minuscule — quatre jetons, aucun texte du client — et c'est
+    // elle qui décide. Le premier chargement d'un modèle prend une vingtaine de secondes.
+    const essai = await fetch(new URL("/api/generate", url), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model, prompt: "Réponds : ok", stream: false, options: { num_predict: 4 } }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    const resultat = (await essai.json().catch(() => ({}))) as {
+      error?: string;
+      eval_count?: number;
+      eval_duration?: number;
+    };
+    if (!essai.ok || resultat.error) {
+      return {
+        ok: false,
+        message: `Le modèle ${model} est installé mais ne répond pas (${resultat.error ?? `code ${essai.status}`}). L'application ne peut pas l'utiliser : choisissez-en un autre.`,
+      };
+    }
+    const secondes = (resultat.eval_duration ?? 0) / 1e9;
+    const debit = secondes > 0 ? ((resultat.eval_count ?? 0) / secondes).toFixed(1) : "?";
+    return {
+      ok: true,
+      message: `Le modèle ${model} répond sur cet ordinateur (${debit} jetons/s).`,
+    };
   } catch (error) {
     return { ok: false, message: ollamaNetworkMessage(error, url) };
   }
