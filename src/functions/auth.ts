@@ -11,6 +11,7 @@ import {
   setUserPassword,
 } from "@/server/auth";
 import { estPosteDeTravail } from "@/server/session-poste";
+import { COOKIE_MODE_SESSION } from "@/lib/poste";
 import { getDb } from "@/server/db/client";
 import { user } from "@/server/db/schema";
 import { logEvent } from "@/server/events";
@@ -75,7 +76,33 @@ export const getAppContext = createServerFn({ method: "GET" }).handler(async () 
 
 export const getSetupState = createServerFn({ method: "GET" }).handler(async () => ({
   hasUsers: (await countUsers()) > 0,
+  // Bureau : l'écran de connexion doit pouvoir proposer de revenir à la session du poste.
+  poste: estPosteDeTravail(),
 }));
+
+/**
+ * Bascule le poste entre la session de la machine et une vraie connexion par mot de passe.
+ *
+ * « compte » est le mode démonstration : on se déconnecte pour de bon et on entre sous une autre
+ * identité. « poste » rend la main au compte Windows — c'est aussi la porte de sortie si l'on ne
+ * connaît plus aucun mot de passe sur le poste.
+ */
+export const definirModeSession = createServerFn({ method: "POST" })
+  .validator(z.object({ mode: z.enum(["poste", "compte"]) }))
+  .handler(async ({ data }) => {
+    const { deleteCookie, setCookie } = await import("@tanstack/react-start/server");
+    if (data.mode === "compte") {
+      setCookie(COOKIE_MODE_SESSION, "compte", {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 12, // une démonstration ne dure pas une journée
+      });
+    } else {
+      deleteCookie(COOKIE_MODE_SESSION, { path: "/" });
+    }
+    return { mode: data.mode };
+  });
 
 // Premier démarrage uniquement : tant qu'aucun compte n'existe, la page de connexion propose
 // d'en créer un. Ce premier compte est administrateur.

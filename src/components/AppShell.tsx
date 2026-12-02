@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { authClient } from "@/lib/auth-client";
 import { candidateStatusLabels } from "@/lib/candidate-types";
 import { stageLabels, type CandidateStage } from "@/lib/pipeline";
+import { definirModeSession } from "@/functions/auth";
 import { COURRIEL_DU_POSTE } from "@/lib/poste";
 import { roleLabels } from "@/lib/user-schema";
 
@@ -26,7 +27,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Application de bureau : le compte du poste, sans mot de passe.
   const surUnPoste = user?.email === COURRIEL_DU_POSTE;
 
+  // Sur un poste, « changer de compte » quitte la session de la machine pour une vraie
+  // connexion : sans ce basculement, la requête suivante rouvrirait la session du poste.
   async function signOut() {
+    if (surUnPoste) await definirModeSession({ data: { mode: "compte" } });
     await authClient.signOut();
     await router.invalidate();
     await router.navigate({ to: "/connexion" });
@@ -68,18 +72,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {user?.name ?? orgName}
               </Link>
               <span className="jm-entete__role">{user ? roleLabels[user.role] : null}</span>
-              {surUnPoste ? (
-                // Sur un poste, la session est celle de la machine Windows : se déconnecter
-                // effacerait le cookie pour rien, la requête suivante réouvre la même session.
-                // Mieux vaut le dire que d'offrir un bouton sans effet.
-                <span className="jm-entete__sortie" title="Session du compte Windows de cet ordinateur">
-                  Session du poste
-                </span>
-              ) : (
-                <button type="button" onClick={signOut} className="jm-entete__sortie">
-                  Se déconnecter
-                </button>
-              )}
+              <button type="button" onClick={signOut} className="jm-entete__sortie">
+                {surUnPoste ? "Changer de compte" : "Se déconnecter"}
+              </button>
             </div>
           </div>
           {children}

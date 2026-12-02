@@ -9,6 +9,7 @@ import { account, session, twoFactor, user, verification } from "./db/schema";
 import { sendMail } from "./mail";
 import { getStoredSettings } from "./settings";
 import { estPosteDeTravail, utilisateurDuPoste } from "./session-poste";
+import { COOKIE_MODE_SESSION, type ModeSession } from "@/lib/poste";
 
 const NO_BACKUP_EMAIL =
   "Aucune adresse e-mail de secours n'est enregistrée pour ce compte. Demandez à l'administrateur de réinitialiser votre double authentification.";
@@ -155,10 +156,29 @@ export type SessionUser = {
   backupEmail: string | null;
 };
 
+/** Le mode de session demandé par le navigateur (« compte » = vraie connexion par mot de passe). */
+export function modeSession(headers: Headers): ModeSession {
+  const biscuit = lireBiscuit(headers, COOKIE_MODE_SESSION);
+  return biscuit === "compte" ? "compte" : "poste";
+}
+
+function lireBiscuit(headers: Headers, nom: string): string | null {
+  const brut = headers.get("cookie");
+  if (!brut) return null;
+  for (const morceau of brut.split(";")) {
+    const [cle, ...reste] = morceau.trim().split("=");
+    if (cle === nom) return decodeURIComponent(reste.join("="));
+  }
+  return null;
+}
+
 export async function getSessionUser(headers: Headers): Promise<SessionUser | null> {
   // Bureau : une seule session, celle du poste. Aucun mot de passe à demander à des collègues
   // pour lire des documents qui sont déjà dans leur dossier utilisateur.
-  if (estPosteDeTravail()) {
+  //
+  // Exception : le mode « compte », demandé pour une démonstration — on se déconnecte vraiment
+  // et on entre sous une autre identité. Il exige alors une session Better Auth, comme en ligne.
+  if (estPosteDeTravail() && modeSession(headers) !== "compte") {
     const poste = await utilisateurDuPoste();
     return {
       id: poste.id,
