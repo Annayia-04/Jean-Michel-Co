@@ -117,7 +117,10 @@ async function ollamaChat(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         model: config.model,
-        stream: false,
+        // Réponse au fil de l'eau : sans cela, Ollama n'envoie rien avant la fin, et Node coupe
+        // la connexion au bout de 5 minutes d'attente (délai fixe de fetch), même avec un délai
+        // plus long demandé ici.
+        stream: true,
         messages: [
           { role: "system", content: options.system },
           { role: "user", content: options.user },
@@ -130,18 +133,56 @@ async function ollamaChat(
   } catch (error) {
     throw new Error(ollamaNetworkMessage(error, config.url));
   }
-  const data = (await response.json().catch(() => ({}))) as OllamaChatResponse;
-  if (!response.ok) throw new Error(ollamaStatusMessage(response.status, data.error, config.model));
-  if (options.json && data.done_reason === "length") {
+  if (!response.ok || !response.body) {
+    const data = (await response.json().catch(() => ({}))) as OllamaChatResponse;
+    throw new Error(ollamaStatusMessage(response.status, data.error, config.model));
+  }
+
+  // Une ligne JSON par morceau de réponse ; la dernière porte done_reason.
+  let answer = "";
+  let doneReason: string | undefined;
+  let buffer = "";
+  const decoder = new TextDecoder();
+  const handle = (line: string) => {
+    if (!line.trim()) return;
+    const chunk = JSON.parse(line) as OllamaChatResponse;
+    // Erreur en cours de route (mémoire insuffisante, modèle qui ne se charge pas…).
+    if (chunk.error) throw new Error(`Ollama a interrompu la réponse (${chunk.error}).`);
+    answer += chunk.message?.content ?? "";
+    if (chunk.done_reason) doneReason = chunk.done_reason;
+  };
+  try {
+    const reader = response.body.getReader();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      lines.forEach(handle);
+    }
+    handle(buffer + decoder.decode());
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Ollama a interrompu")) throw error;
+    throw new Error(ollamaNetworkMessage(error, config.url));
+  }
+  if (options.json && doneReason === "length") {
     throw new Error(
       "Réponse du modèle local coupée avant la fin : le document est peut-être trop long.",
     );
   }
-  return data.message?.content?.trim() ?? "";
+  answer = answer.trim();
+  if (!answer) {
+    throw new Error(
+      "Le modèle local n'a rien répondu : l'ordinateur manque peut-être de mémoire. Fermez des applications, puis réessayez.",
+    );
+  }
+  return answer;
 }
 
 export function ollamaNetworkMessage(error: unknown, url: string) {
-  if (error instanceof DOMException && error.name === "TimeoutError") {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "TimeoutError" || name === "AbortError") {
     return "Le modèle local met trop de temps à répondre : réessayez avec un document plus court ou un modèle plus petit.";
   }
   return `Ollama ne répond pas à l'adresse ${url} : vérifiez qu'il est lancé sur cet ordinateur.`;
