@@ -1,5 +1,6 @@
 import { Link, useRouteContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { Visite } from "./Visite";
 
 // Coque à trois colonnes de la maquette V2 (WIREFRAMES_V2 § 0) :
 // rail 104 px · feuille (le document) · commandes 432 px, gouttière de 20 px, tout à 20 px du bord.
@@ -126,6 +127,11 @@ export function Coque({
           </Link>
         ) : null}
       </div>
+
+      {/* La visite guidée n'apparaît qu'une fois l'accueil passé, ici dans la coque de travail :
+          elle explique le dépôt, la relecture et la remise des noms — pas l'accueil. Elle se montre
+          une seule fois par navigateur (clé `jm:visite-vue` dans son propre module). */}
+      <Visite />
     </div>
   );
 }

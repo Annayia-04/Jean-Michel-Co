@@ -1,14 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AccueilJeanMichel } from "@/components/accueil-jean-michel/AccueilJeanMichel";
-import { Visite } from "@/components/jm/Visite";
 import { confierFichiers } from "@/lib/fichiers-en-attente";
 
 // Accueil « seuil » : l'écran validé le 2 décembre (Jean-Michel-accueil/accueil-jean-michel, copié
 // dans src/components/accueil-jean-michel par le lot C du ticket DA). Il est rendu **sans AppShell**
 // — l'accueil est plein écran — et ne porte aucune logique métier : les deux rappels `onFichiers` /
-// `onQuestion` ouvrent l'assistant, qui masque et montre avant tout envoi. La visite guidée reste
-// par-dessus : c'est l'onboarding existant, pas une régression.
+// `onQuestion` ouvrent l'assistant, qui masque et montre avant tout envoi.
+// La visite guidée n'est pas ici : elle attend que l'accueil soit passé et vit dans `Coque`
+// (arbitrage de la propriétaire du 2/12 : on ne la montre pas par-dessus l'accueil).
 // La salutation n'est jamais portée par l'enseigne seule : le titre lu est le `h1` masqué du composant.
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -57,13 +57,10 @@ function Accueil() {
   }
 
   return (
-    <>
-      <AccueilJeanMichel
-        prenom={prenom}
-        onFichiers={ouvrirAvecFichiers}
-        onQuestion={ouvrirAvecQuestion}
-      />
-      <Visite />
-    </>
+    <AccueilJeanMichel
+      prenom={prenom}
+      onFichiers={ouvrirAvecFichiers}
+      onQuestion={ouvrirAvecQuestion}
+    />
   );
 }

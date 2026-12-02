@@ -1307,7 +1307,9 @@
 
 .jm-visite {
   position: fixed;
-  left: 24px;
+  /* À droite du rail (20 + 104 + 20) : remontée dans la coque de travail, la carte recouvrait la fin
+     de la navigation (Administration, Comptes, Réglages) depuis son ancien bord à 24 px. */
+  left: 144px;
   bottom: 24px;
   z-index: 20;
   /* 320 px de large + 24 px de marge sortaient du cadre à 320 px de viewport (right = 344). */
@@ -1317,6 +1319,14 @@
   border-radius: 12px;
   background: var(--surface);
   box-shadow: 0 10px 26px rgba(20, 22, 26, 0.08);
+}
+
+/* Sous 760 px le rail est masqué : la carte revient au bord. */
+@media (max-width: 760px) {
+  .jm-visite,
+  .jm-lien-visite {
+    left: 24px;
+  }
 }
 
 .jm-visite__compte {
@@ -1384,7 +1394,8 @@
 
 .jm-lien-visite {
   position: fixed;
-  left: 24px;
+  /* Même filet que la carte : à droite du rail, sinon le lien masque la fin de la navigation. */
+  left: 144px;
   bottom: 24px;
   display: inline-flex;
   align-items: center;
