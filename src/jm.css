@@ -3072,3 +3072,53 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* Fichiers posés sur l'accueil, avant leur relecture par l'assistant. */
+.jm-composer[data-survol] {
+  border-color: var(--primary);
+  background: var(--surface-2);
+}
+.jm-fichiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+}
+.jm-fichiers li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 280px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 12px/1.3 var(--mono);
+}
+.jm-fichiers li span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.jm-fichiers button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.jm-fichiers button:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.jm-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
