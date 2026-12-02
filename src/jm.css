@@ -614,7 +614,10 @@
   display: flex;
   flex-direction: column;
   gap: 22px;
-  overflow: hidden;
+  /* La feuille défile quand son contenu dépasse (Réglages, longues listes) : sans cela, le bas
+     de la page était coupé et inaccessible. */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .jm-panneau {
