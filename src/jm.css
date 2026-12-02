@@ -3122,3 +3122,167 @@
   opacity: 0.35;
   cursor: not-allowed;
 }
+
+/* Tâches longues de l'assistant : plan à valider, avancement, classement */
+.jmc-action[data-plan] {
+  flex-direction: column;
+  align-items: stretch;
+}
+.jmc-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.jmc-plan__titre {
+  margin: 6px 0 0;
+  color: var(--ink4);
+  font: 600 11px/1.2 var(--mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.jmc-plan__etapes {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--ink);
+  font: 14px/1.6 var(--sans);
+}
+.jmc-plan__texte {
+  margin: 0;
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+}
+.jmc-plan__note {
+  margin: 4px 0 0;
+  color: var(--ink4);
+  font: 12.5px/1.45 var(--sans);
+}
+.jmc-tache {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.jmc-tache__tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.jmc-tache__tete p {
+  margin: 0;
+  color: var(--ink);
+  font: 600 14.5px/1.3 var(--sans);
+}
+.jmc-tache__tete span {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--pending-bg);
+  color: var(--pending);
+  font: 600 11.5px/1.2 var(--mono);
+}
+.jmc-tache__tete span[data-statut="terminee"] {
+  background: var(--surface-2);
+  color: var(--ink2);
+}
+.jmc-tache__tete span[data-statut="echec"] {
+  background: rgba(179, 35, 44, 0.1);
+  color: var(--alert);
+}
+.jmc-tache__barre {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.jmc-tache__barre i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width 400ms var(--ease);
+}
+.jmc-tache__etapes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 13.5px/1.45 var(--sans);
+  color: var(--ink4);
+}
+.jmc-tache__etapes li {
+  display: flex;
+  gap: 8px;
+}
+.jmc-tache__etapes li span {
+  width: 16px;
+  text-align: center;
+}
+.jmc-tache__etapes li[data-etat="fait"] {
+  color: var(--ink2);
+}
+.jmc-tache__etapes li[data-etat="encours"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.jmc-tache__etat {
+  margin: 0;
+  color: var(--ink4);
+  font: 13px/1.4 var(--sans);
+}
+.jmc-tache__synthese {
+  margin: 0;
+  color: var(--ink);
+  font: 14.5px/1.6 var(--sans);
+}
+.jmc-tache__tableau {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.jmc-tache__tableau table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 13px/1.45 var(--sans);
+  color: var(--ink);
+}
+.jmc-tache__tableau th,
+.jmc-tache__tableau td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.jmc-tache__tableau thead th {
+  background: var(--surface-2);
+  color: var(--ink2);
+  font: 600 11px/1.2 var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.jmc-tache__tableau tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.jmc-tache__tableau tbody th {
+  font-weight: 600;
+  min-width: 150px;
+}
+.jmc-tache__tableau tbody th span {
+  display: block;
+  color: var(--ink4);
+  font-weight: 400;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.jmc-tache__tableau td:nth-child(3) {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.jmc-tache__tableau tr[data-erreur] {
+  color: var(--ink4);
+}

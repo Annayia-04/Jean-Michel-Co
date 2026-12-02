@@ -13,6 +13,7 @@ import {
 } from "@/components/jm/AssistantUI";
 import { Coque } from "@/components/jm/Coque";
 import { RelectureDocument } from "@/components/jm/RelectureDocument";
+import { CarteTache, PlanTriDetail } from "@/components/jm/TacheTri";
 import {
   assistantAddNote,
   assistantConversation,
@@ -78,6 +79,8 @@ type Message =
       proposals: ProposalState[];
       feedback: Feedback;
       feedbackNote: string;
+      // Tâche longue lancée depuis ce message (tri de CV) : son avancement s'affiche dessous.
+      taskId?: string | null;
     };
 
 // Documents joints à une même demande : 10 au plus, comme un dépôt groupé dans le Sas.
@@ -374,6 +377,22 @@ function Assistant() {
       majProposition(p.id, accept ? "validee" : "refusee");
       if (r.kind === "refusee") return;
       toast.success(r.message);
+      if (r.kind === "tache") {
+        setMessages((m) => [
+          ...m,
+          {
+            role: "assistant",
+            messageId: r.messageId,
+            text: r.message,
+            steps: [],
+            proposals: [],
+            feedback: null,
+            feedbackNote: "",
+            taskId: r.taskId,
+          },
+        ]);
+        return;
+      }
       // La colonne de droite et le carnet reflètent le changement.
       if (r.kind === "rangement" || r.kind === "note") void router.invalidate();
       if (r.kind === "sas") {
@@ -415,6 +434,7 @@ function Assistant() {
                 proposals: [],
                 feedback: m.feedback,
                 feedbackNote: m.feedbackNote ?? "",
+                taskId: m.taskId,
               },
         ),
       );
@@ -587,8 +607,14 @@ function Assistant() {
                     onFeedback={(f, n) => majRetour(msg.messageId, f, n)}
                   >
                     {msg.proposals.map((p) => (
-                      <div key={p.id} className="jmc-action" data-statut={p.statut}>
+                      <div
+                        key={p.id}
+                        className="jmc-action"
+                        data-statut={p.statut}
+                        data-plan={p.plan ? true : undefined}
+                      >
                         <p>{p.title}</p>
+                        {p.plan && p.statut !== "validee" ? <PlanTriDetail plan={p.plan} /> : null}
                         {p.statut === "attente" || p.statut === "encours" ? (
                           <div className="jmc-boutons">
                             <button
@@ -597,7 +623,7 @@ function Assistant() {
                               disabled={p.statut === "encours"}
                               onClick={() => void decider(p, true)}
                             >
-                              Valider
+                              {p.plan ? "Lancer le tri" : "Valider"}
                             </button>
                             <button
                               type="button"
@@ -615,6 +641,7 @@ function Assistant() {
                         )}
                       </div>
                     ))}
+                    {msg.taskId ? <CarteTache id={msg.taskId} /> : null}
                   </MessageAssistant>
                 ),
               )}
