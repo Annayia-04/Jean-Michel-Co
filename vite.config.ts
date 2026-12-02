@@ -7,6 +7,15 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { loadEnv } from "vite";
 
+// Windows : lancé depuis un dossier dont la lettre de lecteur est en minuscule (« c:\… », cas du
+// terminal de VS Code), Vite et Node résolvent les mêmes modules sous deux chemins (« c:\ » et
+// « C:\ ») : React est chargé deux fois et le rendu serveur échoue (« Invalid hook call », erreur
+// 500 sur /connexion). On met la lettre en majuscule avant que Vite ne calcule la racine du projet.
+const dossierCourant = process.cwd();
+if (process.platform === "win32" && /^[a-z]:/.test(dossierCourant)) {
+  process.chdir(dossierCourant[0]!.toUpperCase() + dossierCourant.slice(1));
+}
+
 // Rend les variables de .env / .env.local (DATABASE_URL, OPENAI_API_KEY…) accessibles au code serveur
 // via process.env pendant le développement. Seules les variables VITE_* sont exposées au navigateur.
 for (const [key, value] of Object.entries(
