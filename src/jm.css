@@ -1780,3 +1780,152 @@
   justify-content: center;
   gap: 10px;
 }
+
+/* ---------- Assistant (/assistant) ---------- */
+.jm-assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 18px 0 24px;
+}
+
+.jm-assistant__personne {
+  align-self: flex-end;
+  max-width: 80%;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--canvas-card);
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+  white-space: pre-wrap;
+}
+
+.jm-assistant__reponse {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--ink);
+  font: 14px/1.6 var(--sans);
+}
+
+.jm-assistant__etapes {
+  margin: 0;
+  padding: 0 0 0 18px;
+  font: 11.5px/1.6 var(--mono);
+  color: var(--ink2);
+}
+
+.jm-assistant__action {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--pending-line);
+  border-radius: 8px;
+  background: var(--pending-bg);
+}
+
+.jm-assistant__action p {
+  margin: 0;
+}
+
+.jm-assistant__action[data-statut="validee"],
+.jm-assistant__action[data-statut="refusee"] {
+  border-color: var(--line);
+  background: transparent;
+}
+
+.jm-assistant__statut {
+  font: 600 11px/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.jm-assistant__etiquete {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  font: 14px/1.6 var(--sans);
+  white-space: pre-wrap;
+}
+
+.jm-assistant__masques {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font: 12.5px/1.5 var(--sans);
+  color: var(--ink2);
+}
+
+.jm-assistant__attente {
+  margin: 0;
+  font: 12px/1.4 var(--mono);
+  color: var(--ink2);
+}
+
+.jm-assistant__saisie {
+  position: sticky;
+  bottom: 0;
+  padding-top: 12px;
+  background: var(--canvas);
+}
+
+.jm-assistant__saisie textarea:disabled {
+  opacity: 0.6;
+}
+
+.jm-assistant__suspects ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.jm-assistant__suspects li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 14px/1.4 var(--sans);
+}
+
+.jm-assistant__suspects li span {
+  min-width: 140px;
+  font-weight: 600;
+}
+
+.jm-assistant__ajout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.jm-assistant__ajout label {
+  font: 600 10.5px/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.jm-assistant__ajout input,
+.jm-assistant__ajout select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 14px/1.4 var(--sans);
+}
+
+.jm-assistant__ajout input {
+  flex: 1;
+  min-width: 180px;
+}

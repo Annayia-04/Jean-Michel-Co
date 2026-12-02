@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AnonymiserRouteImport } from './routes/anonymiser'
+import { Route as AssistantRouteImport } from './routes/assistant'
 import { Route as BrouillonRouteImport } from './routes/brouillon'
 import { Route as ConnexionRouteImport } from './routes/connexion'
 import { Route as ContratsRouteImport } from './routes/contrats'
@@ -46,6 +47,11 @@ const IndexRoute = IndexRouteImport.update({
 const AnonymiserRoute = AnonymiserRouteImport.update({
   id: '/anonymiser',
   path: '/anonymiser',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssistantRoute = AssistantRouteImport.update({
+  id: '/assistant',
+  path: '/assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BrouillonRoute = BrouillonRouteImport.update({
@@ -182,6 +188,7 @@ const ApiExportCampagneIdRoute = ApiExportCampagneIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/anonymiser': typeof AnonymiserRoute
+  '/assistant': typeof AssistantRoute
   '/brouillon': typeof BrouillonRoute
   '/connexion': typeof ConnexionRoute
   '/contrats': typeof ContratsRoute
@@ -212,6 +219,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/anonymiser': typeof AnonymiserRoute
+  '/assistant': typeof AssistantRoute
   '/brouillon': typeof BrouillonRoute
   '/connexion': typeof ConnexionRoute
   '/contrats': typeof ContratsRoute
@@ -243,6 +251,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/anonymiser': typeof AnonymiserRoute
+  '/assistant': typeof AssistantRoute
   '/brouillon': typeof BrouillonRoute
   '/connexion': typeof ConnexionRoute
   '/contrats': typeof ContratsRoute
@@ -275,6 +284,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/anonymiser'
+    | '/assistant'
     | '/brouillon'
     | '/connexion'
     | '/contrats'
@@ -305,6 +315,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/anonymiser'
+    | '/assistant'
     | '/brouillon'
     | '/connexion'
     | '/contrats'
@@ -335,6 +346,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/anonymiser'
+    | '/assistant'
     | '/brouillon'
     | '/connexion'
     | '/contrats'
@@ -366,6 +378,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AnonymiserRoute: typeof AnonymiserRoute
+  AssistantRoute: typeof AssistantRoute
   BrouillonRoute: typeof BrouillonRoute
   ConnexionRoute: typeof ConnexionRoute
   ContratsRoute: typeof ContratsRoute
@@ -408,6 +421,13 @@ declare module '@tanstack/react-router' {
       path: '/anonymiser'
       fullPath: '/anonymiser'
       preLoaderRoute: typeof AnonymiserRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assistant': {
+      id: '/assistant'
+      path: '/assistant'
+      fullPath: '/assistant'
+      preLoaderRoute: typeof AssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/brouillon': {
@@ -598,6 +618,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AnonymiserRoute: AnonymiserRoute,
+  AssistantRoute: AssistantRoute,
   BrouillonRoute: BrouillonRoute,
   ConnexionRoute: ConnexionRoute,
   ContratsRoute: ContratsRoute,

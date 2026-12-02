@@ -34,8 +34,8 @@ function Accueil() {
   const champ = useRef<HTMLTextAreaElement>(null);
   const prenom = user?.name?.split(" ")[0] ?? "vous";
 
-  // La demande libre est reprise par l'étape « Demander » du parcours : on la dépose en mémoire
-  // de session seulement, jamais sur le disque (le texte d'origine ne s'écrit pas).
+  // La demande libre est confiée à l'assistant, qui la masque et la montre avant tout envoi : on la
+  // dépose en mémoire de session seulement, jamais sur le disque (le texte d'origine ne s'écrit pas).
   function envoyer(event: FormEvent) {
     event.preventDefault();
     const texte = demande.trim();
@@ -45,7 +45,7 @@ function Accueil() {
     } catch {
       // Stockage indisponible (navigation privée) : la demande n'est simplement pas reprise.
     }
-    void navigate({ to: "/sas" });
+    void navigate({ to: "/assistant" });
   }
 
   function grandir() {

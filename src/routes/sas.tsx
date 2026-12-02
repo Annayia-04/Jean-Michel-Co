@@ -181,6 +181,10 @@ function SasPage() {
       const p = JSON.parse(brut) as Awaited<ReturnType<typeof sasBrouillon>>;
       setPreview(p);
       setDocType(preset.type ?? p.docType);
+      // Le chronomètre part maintenant : sans cela il comptait depuis 1970.
+      setTaskStart(Date.now());
+      setReviewStart(Date.now());
+      setNow(Date.now());
       setStep("relecture");
       setTimeout(() => reviewHeading.current?.focus(), 50);
     } catch {

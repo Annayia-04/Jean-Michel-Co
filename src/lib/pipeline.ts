@@ -51,6 +51,9 @@ export const eventTypes = [
   "parametres_modifies",
   "import_gmail",
   "demo_reinitialisee",
+  // Assistant (compteurs et types d'action seulement, jamais un texte ni un nom)
+  "assistant_demande",
+  "assistant_action",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
 
@@ -145,6 +148,10 @@ export function describeEvent(type: EventType, details: EventDetails): string {
       return `Import Gmail : ${str(details, "imported")} CV importé(s), ${str(details, "skipped")} ignoré(s)${Number(details["errors"]) > 0 ? `, ${str(details, "errors")} erreur(s)` : ""}`;
     case "demo_reinitialisee":
       return "Données de démonstration réinitialisées";
+    case "assistant_demande":
+      return `Demande à l'assistant : ${str(details, "etapes")} étape(s), ${str(details, "propositions")} proposition(s)`;
+    case "assistant_action":
+      return `Proposition de l'assistant (${str(details, "action")}) ${str(details, "statut") === "validee" ? "validée" : "refusée"}`;
   }
 }
 
@@ -187,4 +194,5 @@ export const eventGroups = {
     "email_secours_modifie",
   ],
   parametres: ["parametres_modifies", "import_gmail", "demo_reinitialisee"],
+  assistant: ["assistant_demande", "assistant_action"],
 } satisfies Record<string, EventType[]>;
