@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { userInfo } from "node:os";
 import { getDb } from "./db/client";
 import { user as utilisateurs } from "./db/schema";
 
@@ -15,7 +16,15 @@ import { user as utilisateurs } from "./db/schema";
 // d'un serveur partagé — en mode hébergé (DATABASE_URL), Better Auth reprend la main.
 
 const COURRIEL_DU_POSTE = "poste@jean-michel.local";
-const NOM_DU_POSTE = "Poste local";
+// Le prénom affiché vient du compte Windows : « Bonjour Angel. » plutôt que « Bonjour Poste. ».
+// À défaut, on s'abstient de nommer (voir `nomDuPoste`).
+function nomDuPoste() {
+  const brut = userInfo().username ?? "";
+  const nom = brut.split("\\").pop()?.trim() ?? "";
+  if (!nom) return PLACEHOLDER;
+  return nom.charAt(0).toUpperCase() + nom.slice(1);
+}
+const PLACEHOLDER = "Poste local";
 
 export function estPosteDeTravail() {
   return process.env["JM_BUREAU"] === "1";
@@ -34,6 +43,17 @@ export async function utilisateurDuPoste(): Promise<LigneUtilisateur> {
     .where(eq(utilisateurs.email, COURRIEL_DU_POSTE))
     .limit(1);
   if (existant) {
+    // Comptes créés avant ce réglage : le nom générique est remplacé une fois par celui du poste.
+    if (existant.name === PLACEHOLDER) {
+      const nom = nomDuPoste();
+      if (nom !== PLACEHOLDER) {
+        await db
+          .update(utilisateurs)
+          .set({ name: nom, updatedAt: new Date() })
+          .where(eq(utilisateurs.id, existant.id));
+        existant.name = nom;
+      }
+    }
     cache = existant;
     return existant;
   }
@@ -41,7 +61,7 @@ export async function utilisateurDuPoste(): Promise<LigneUtilisateur> {
   const maintenant = new Date();
   const ligne: LigneUtilisateur = {
     id: randomUUID(),
-    name: NOM_DU_POSTE,
+    name: nomDuPoste(),
     email: COURRIEL_DU_POSTE,
     emailVerified: true,
     image: null,
