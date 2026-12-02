@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { applyInstructionChanges } from "@/functions/campaigns";
 import { proposeInstructionChanges, transcribeInstruction } from "@/functions/instructions";
+import { useLocalSpeech } from "@/hooks/use-local-speech";
 import { dictationUnavailableReason, useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import { profilesLabel } from "@/lib/campaign-schema";
 import {
@@ -129,34 +130,49 @@ function InstructionFlow({
       setError(message);
     },
   });
-  const recording = recorder.status === "recording";
+  // Reconnaissance sur cet ordinateur quand le navigateur la propose (rien n'est envoyé) ;
+  // sinon, enregistrement transcrit par OpenAI comme avant.
+  const local = useLocalSpeech({
+    maxSeconds: MAX_DICTATION_SECONDS,
+    onFinished: (heard) => void addHeard(heard),
+    onError: (message) => {
+      setStatus("");
+      setError(message);
+    },
+  });
+  const useLocal = local.support === "available";
+  const canInstallLocal = local.support === "downloadable" || local.support === "downloading";
+  const recording = recorder.status === "recording" || local.listening;
 
   // Fenêtre fermée (sans attendre la fin de l'animation de fermeture) : l'enregistrement est
   // abandonné, le micro libéré et les réponses encore attendues sont ignorées.
   const { cancel } = recorder;
+  const { cancel: cancelLocal } = local;
   useEffect(() => {
     const abandon = () => {
       cancel();
+      cancelLocal();
       request.current++;
       controller.current?.abort();
       setBusy((b) => (b === "application" ? b : null));
     };
     if (!open) abandon();
     return abandon;
-  }, [open, cancel]);
+  }, [open, cancel, cancelLocal]);
 
   useEffect(() => {
-    if (recorder.status === "recording") {
+    if (recording) {
       setError(null);
       setStatus("Enregistrement en cours. Cliquez sur « Arrêter » quand vous avez terminé.");
     }
-  }, [recorder.status]);
+  }, [recording]);
 
+  const elapsed = local.listening ? local.elapsed : recorder.elapsed;
   useEffect(() => {
-    if (recording && recorder.elapsed === MAX_DICTATION_SECONDS - 15) {
+    if (recording && elapsed === MAX_DICTATION_SECONDS - 15) {
       setStatus("Il reste 15 secondes d'enregistrement.");
     }
-  }, [recording, recorder.elapsed]);
+  }, [recording, elapsed]);
 
   useEffect(() => {
     if (targets) stepTitle.current?.focus();
@@ -193,11 +209,15 @@ function InstructionFlow({
       return;
     }
     if (id !== request.current) return;
-    // Une nouvelle dictée complète la consigne déjà écrite.
+    setBusy(null);
+    await addHeard(heard);
+  }
+
+  // Une nouvelle dictée complète la consigne déjà écrite, puis l'IA propose les réglages.
+  async function addHeard(heard: string) {
     const previous = textRef.current.trim();
     const next = (previous ? `${previous} ${heard}` : heard).slice(0, INSTRUCTION_MAX_LENGTH);
     updateText(next);
-    setBusy(null);
     await propose(next);
   }
 
@@ -210,7 +230,7 @@ function InstructionFlow({
     const { id, signal } = begin();
     setError(null);
     setBusy("proposition");
-    setStatus("Analyse de la consigne (environ 10 secondes)…");
+    setStatus("Analyse de la consigne (de quelques secondes à une minute)…");
     try {
       const result = await proposeInstructionChanges({
         data: { campaignId, text: instruction },
@@ -322,20 +342,58 @@ function InstructionFlow({
       <DialogHeader>
         <DialogTitle className="font-display text-2xl">Consigne vocale</DialogTitle>
         <DialogDescription>
-          Dites ce que vous recherchez pour ce poste. L'outil propose les réglages correspondants, qui
-          ne s'appliquent qu'après votre validation.
+          Dites ce que vous recherchez pour ce poste. L'outil propose les réglages correspondants,
+          qui ne s'appliquent qu'après votre validation.
         </DialogDescription>
       </DialogHeader>
 
       <div className="space-y-3">
-        {unavailable ? (
+        {canInstallLocal && !recording && (
+          <div className="space-y-2 rounded-md border border-dashed border-border p-3 text-sm">
+            <p>
+              Ce navigateur peut reconnaître la voix directement sur cet ordinateur, sans rien
+              envoyer. Il faut d'abord installer le français (une seule fois).
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={local.installing || local.support === "downloading" || busy !== null}
+              onClick={() => void local.install()}
+            >
+              {local.installing || local.support === "downloading"
+                ? "Installation en cours…"
+                : "Installer la reconnaissance vocale sur cet ordinateur"}
+            </Button>
+          </div>
+        )}
+        {useLocal ? (
+          <div className="flex flex-wrap items-center gap-4">
+            <Button
+              type="button"
+              variant={recording ? "destructive" : "default"}
+              disabled={busy !== null}
+              onClick={() => (local.listening ? local.stop() : local.start())}
+            >
+              {recording ? <Square aria-hidden /> : <Mic aria-hidden />}
+              {recording ? "Arrêter" : text.trim() ? "Dicter la suite" : "Enregistrer"}
+            </Button>
+            {recording && (
+              <div className="flex items-center gap-3 text-sm" aria-hidden>
+                <span className="h-2.5 w-2.5 rounded-full bg-destructive motion-safe:animate-pulse" />
+                <span className="tabular-nums">
+                  {formatDuration(local.elapsed)} / {formatDuration(MAX_DICTATION_SECONDS)}
+                </span>
+              </div>
+            )}
+          </div>
+        ) : unavailable ? (
           <p className="rounded-md bg-accent p-3 text-sm text-accent-foreground">{unavailable}</p>
         ) : (
           <div className="flex flex-wrap items-center gap-4">
             <Button
               type="button"
-              variant={recording ? "destructive" : "default"}
-              disabled={busy !== null || recorder.status === "starting"}
+              variant={recording ? "destructive" : canInstallLocal ? "outline" : "default"}
+              disabled={busy !== null || recorder.status === "starting" || local.installing}
               onClick={() => (recording ? recorder.stop() : void recorder.start())}
             >
               {recording ? <Square aria-hidden /> : <Mic aria-hidden />}
@@ -343,9 +401,11 @@ function InstructionFlow({
                 ? "Arrêter"
                 : recorder.status === "starting"
                   ? "Activation du micro…"
-                  : text.trim()
-                    ? "Dicter la suite"
-                    : "Enregistrer"}
+                  : canInstallLocal
+                    ? "Enregistrer avec OpenAI"
+                    : text.trim()
+                      ? "Dicter la suite"
+                      : "Enregistrer"}
             </Button>
             {recording && (
               <div className="flex items-center gap-3 text-sm" aria-hidden>
@@ -362,6 +422,11 @@ function InstructionFlow({
               </div>
             )}
           </div>
+        )}
+        {local.listening && local.interim && (
+          <p className="rounded-md bg-muted p-3 text-sm italic" aria-hidden>
+            {local.interim}
+          </p>
         )}
         <p className="text-sm text-muted-foreground">
           Par exemple : « Le Bac+2 reste obligatoire, je veux au moins deux ans d'expérience en
@@ -385,8 +450,9 @@ function InstructionFlow({
           className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60"
         />
         <p id="consigne-aide" className="text-xs text-muted-foreground">
-          Votre voix est transcrite par OpenAI ; l'outil ne conserve pas l'enregistrement. Ne citez
-          aucun candidat.
+          {useLocal
+            ? "Votre voix est reconnue sur cet ordinateur : rien n'est envoyé. Ne citez aucun candidat."
+            : "Votre voix est transcrite par OpenAI ; l'outil ne conserve pas l'enregistrement. Ne citez aucun candidat."}
         </p>
         {(proposal === null || edited) && (
           <Button

@@ -374,9 +374,10 @@ function IaSection({ settings }: { settings: PublicSettings }) {
       description={
         <>
           L'IA qui répond aux demandes du Sas et analyse les CV. Dans les deux cas, seuls des textes
-          pseudonymisés lui sont confiés. Les consignes dictées dans une campagne sont toujours
-          transcrites par OpenAI (modèle « gpt-transcribe ») : sans clé OpenAI, tapez-les au
-          clavier. L'outil ne conserve pas les enregistrements.
+          pseudonymisés lui sont confiés. Les consignes dictées dans une campagne sont reconnues sur
+          cet ordinateur quand le navigateur le permet (Chrome ou Edge récents) ; sinon, elles sont
+          transcrites par OpenAI (modèle « gpt-transcribe »), ou se tapent au clavier. L'outil ne
+          conserve pas les enregistrements.
         </>
       }
     >
