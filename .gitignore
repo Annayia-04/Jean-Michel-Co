@@ -1,12 +1,148 @@
-# Logs
-logs
+# Politique identique à scripts/check_no_real_data.py (comparée par tests/harness/).
+# L'ORDRE COMPTE : la dernière règle qui correspond l'emporte.
+
+# --- B. Documents, audio, journaux, exports : interdits sauf sous data/fictif/ ---
+exports/
+extractions/
+*.pdf
+*.doc
+*.docx
+*.odt
+*.rtf
+*.xls
+*.xlsx
+*.ods
+*.ppt
+*.pptx
+*.odp
+*.msg
+*.eml
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.oga
+*.opus
+*.flac
+*.aac
+*.wma
+*.webm
+*.amr
 *.log
+# Exceptions explicites : exemples INVENTÉS uniquement (voir data/fictif/README.md)
+!data/fictif/**/exports/
+!data/fictif/**/extractions/
+!data/fictif/**/*.pdf
+!data/fictif/**/*.doc
+!data/fictif/**/*.docx
+!data/fictif/**/*.odt
+!data/fictif/**/*.rtf
+!data/fictif/**/*.xls
+!data/fictif/**/*.xlsx
+!data/fictif/**/*.ods
+!data/fictif/**/*.ppt
+!data/fictif/**/*.pptx
+!data/fictif/**/*.odp
+!data/fictif/**/*.msg
+!data/fictif/**/*.eml
+!data/fictif/**/*.wav
+!data/fictif/**/*.mp3
+!data/fictif/**/*.m4a
+!data/fictif/**/*.ogg
+!data/fictif/**/*.oga
+!data/fictif/**/*.opus
+!data/fictif/**/*.flac
+!data/fictif/**/*.aac
+!data/fictif/**/*.wma
+!data/fictif/**/*.webm
+!data/fictif/**/*.amr
+!data/fictif/**/*.log
+# Brief non confidentiel du hackathon (exception nominative)
+!A-LIRE_Brief-equipe-hackathon_Signarama.docx
+
+# Exceptions : corpus fictif généré par `npm run corpus` (chaque document doit en plus être
+# listé dans corpus-fictif/verite-terrain.json : contrôlé par scripts/check_no_real_data.py)
+!corpus-fictif/**/exports/
+!corpus-fictif/**/extractions/
+!corpus-fictif/**/*.pdf
+!corpus-fictif/**/*.doc
+!corpus-fictif/**/*.docx
+!corpus-fictif/**/*.odt
+!corpus-fictif/**/*.rtf
+!corpus-fictif/**/*.xls
+!corpus-fictif/**/*.xlsx
+!corpus-fictif/**/*.ods
+!corpus-fictif/**/*.ppt
+!corpus-fictif/**/*.pptx
+!corpus-fictif/**/*.odp
+!corpus-fictif/**/*.msg
+!corpus-fictif/**/*.eml
+!corpus-fictif/**/*.wav
+!corpus-fictif/**/*.mp3
+!corpus-fictif/**/*.m4a
+!corpus-fictif/**/*.ogg
+!corpus-fictif/**/*.oga
+!corpus-fictif/**/*.opus
+!corpus-fictif/**/*.flac
+!corpus-fictif/**/*.aac
+!corpus-fictif/**/*.wma
+!corpus-fictif/**/*.webm
+!corpus-fictif/**/*.amr
+!corpus-fictif/**/*.log
+
+# --- A. Toujours interdit, y compris sous data/fictif/ ---
+# Données réelles du client et état d'exécution de l'application
+donnees-reelles/
+données-réelles/
+CV-candidats_source-client/
+Contrats_source-client/
+Mon-Kit*/
+mapping/
+secrets/
+runtime/
+.data/
+valides/
+# Tables de correspondance et bases
+*.mapping.*
+*mapping*.json
+*correspondance*
+*.table.json
+# Exceptions NOMINATIVES (liste miroir de NAMED_EXCEPTIONS dans scripts/check_no_real_data.py)
+!src/server/correspondance.ts
+!drizzle/0011_table_correspondance.sql
+*.sqlite
+*.sqlite3
+*.db
+# Secrets ; seul « .env.example » (à toute profondeur, valeurs vides) est autorisé
+.env
+.env.*
+*.env
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+id_dsa*
+
+# --- Réglages locaux des outils IA ---
+.claude/settings.local.json
+.codex/local*
+.cursor/local*
+
+# --- Divers et artefacts de l'application (Node, Vite, Tauri, Vercel, Cloudflare) ---
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+logs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
-
 node_modules
 dist
 dist-ssr
@@ -15,45 +151,26 @@ dist-ssr
 .tanstack/**
 .nitro
 *.local
-
-# Fichiers de test servis temporairement (navigateur intégré)
-public/__test-*/
-
-# Base PostgreSQL embarquée de développement (PGlite)
-.data/
-
-# Secrets, table de correspondance et vrais documents : jamais dans le dépôt
-.env*
-!.env.example
-*.table.json
-
-# Réglages locaux de Claude Code et anciens CV de démo (inutilisés)
-.claude/settings.local.json
-demo/
-
-# Wrangler / Cloudflare
+.vercel
 .wrangler/
 .dev.vars
-
-# Editor directories and files
+# Fichiers de test servis temporairement (navigateur intégré) : fixtures fictives seulement
+public/__test-*/
+# Anciens CV de démo (inutilisés)
+demo/
+# Bureau Tauri : binaire Node recopié, page d'amorçage et dossier de compilation
+src-tauri/binaries/
+src-tauri/target/
+src-tauri/gen/
+dist-ui/
+# Sauvegarde de l'ancien dépôt (format sha1), hors versionnement
+.git-sha1.bak/
+# Éditeurs
 .vscode/*
 !.vscode/extensions.json
 .idea
-.DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-
-# Construction Vercel
-.vercel
-
-# Bureau Tauri : le binaire Node recopié, la page d'amorçage et le dossier de compilation
-src-tauri/binaries/
-src-tauri/target/
-src-tauri/gen/
-dist-ui/
-
-# Sauvegarde de l ancien dépôt (format sha1), hors versionnement
-.git-sha1.bak/
