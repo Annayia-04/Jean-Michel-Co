@@ -8,6 +8,7 @@ import { getDb } from "./db/client";
 import { account, session, twoFactor, user, verification } from "./db/schema";
 import { sendMail } from "./mail";
 import { getStoredSettings } from "./settings";
+import { estPosteDeTravail, utilisateurDuPoste } from "./session-poste";
 
 const NO_BACKUP_EMAIL =
   "Aucune adresse e-mail de secours n'est enregistrée pour ce compte. Demandez à l'administrateur de réinitialiser votre double authentification.";
@@ -155,6 +156,19 @@ export type SessionUser = {
 };
 
 export async function getSessionUser(headers: Headers): Promise<SessionUser | null> {
+  // Bureau : une seule session, celle du poste. Aucun mot de passe à demander à des collègues
+  // pour lire des documents qui sont déjà dans leur dossier utilisateur.
+  if (estPosteDeTravail()) {
+    const poste = await utilisateurDuPoste();
+    return {
+      id: poste.id,
+      name: poste.name,
+      email: poste.email,
+      role: "admin",
+      twoFactorEnabled: true,
+      backupEmail: null,
+    };
+  }
   const auth = await getAuth();
   const result = await auth.api.getSession({ headers });
   if (!result) return null;
