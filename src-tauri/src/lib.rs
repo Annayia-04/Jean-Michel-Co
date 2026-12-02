@@ -128,7 +128,7 @@ fn instance_deja_ouverte() -> Option<std::net::TcpListener> {
 }
 
 pub fn run() {
-    let verrou = instance_deja_ouverte();
+    let mut verrou = instance_deja_ouverte();
     if verrou.is_none() {
         prevenir_deja_ouvert();
         return;
