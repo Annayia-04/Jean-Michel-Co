@@ -2096,3 +2096,26 @@
   outline: 2px dashed var(--ink2);
   outline-offset: 4px;
 }
+
+/* Relecture express d'un document joint à l'assistant */
+.jm-assistant__express {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.jm-assistant__express-fichier {
+  margin: 0;
+  font: 600 14px/1.4 var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.jm-assistant__express-alerte {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--pending-line);
+  border-radius: 6px;
+  background: var(--pending-bg);
+  font: 13px/1.5 var(--sans);
+}

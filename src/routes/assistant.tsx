@@ -20,7 +20,7 @@ import {
 import { sasForget, sasListStored, sasReceive, sasStore } from "@/functions/sas";
 import { useRelecture } from "@/hooks/use-relecture";
 import { MAX_FILE_MB } from "@/lib/candidate-types";
-import { SAS_ACCEPT } from "@/lib/sas";
+import { KIND_LABELS, KIND_ORDER, SAS_ACCEPT } from "@/lib/sas";
 
 // Jean Michel, l'assistant : on lui confie une tâche en langage courant.
 // 1. la demande est pseudonymisée et montrée telle qu'elle partira ; la personne la valide ;
@@ -234,6 +234,11 @@ function Assistant() {
   const [survol, setSurvol] = useState(false);
   const fichiers = useRef<HTMLInputElement>(null);
   const relectureDoc = useRef<HTMLHeadingElement>(null);
+  // Vue simple par défaut : le détail du masquage s'ouvre à la demande, ou de lui-même s'il
+  // reste un nom visible (contrôle de fuite).
+  const [detail, setDetail] = useState(false);
+  const idRelu = rel.preview?.id;
+  useEffect(() => setDetail(false), [idRelu]);
 
   // Lecture d'un fichier : le texte est lu et étiqueté sur le serveur local, puis relu ici.
   async function lireFichier(file: File, rest: File[]) {
@@ -535,6 +540,12 @@ function Assistant() {
   }
 
   const occupe = etat !== "libre";
+  const conflit = (rel.preview?.leaks.length ?? 0) > 0;
+  const vueDetail = rel.preview !== null && (detail || conflit);
+  const resumeMasquage = KIND_ORDER.flatMap((k) => {
+    const n = rel.preview?.groups.filter((g) => g.kind === k).length ?? 0;
+    return n ? [`${KIND_LABELS[k]} (${n})`] : [];
+  }).join(", ");
   const peutJoindre =
     !occupe &&
     prepared === null &&
@@ -849,42 +860,114 @@ function Assistant() {
         </p>
       ) : null}
 
-      <RelectureDocument r={rel} headingRef={relectureDoc} position={lot}>
-        <button
-          type="button"
-          className="jm-btn"
-          style={{ width: "100%" }}
-          disabled={lecture !== null || (rel.preview?.leaks.length ?? 0) > 0}
-          onClick={() => void joindreRelu()}
-        >
-          Joindre à ma demande
-        </button>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Le document relu est rangé dans Documents et joint à votre demande. Rien ne part vers l'IA
-          avant que vous validiez la demande.
-          {attente.length ? ` Le suivant s'ouvre ensuite (${attente.length} en attente).` : ""}
-        </p>
-        <button
-          type="button"
-          className="jm-btn jm-btn--fantome mt-2"
-          style={{ width: "100%" }}
-          onClick={() => abandonnerRelu()}
-        >
-          {attente.length ? "Passer ce document" : "Ne pas joindre ce document"}
-        </button>
-        {attente.length ? (
+      {rel.preview && !vueDetail ? (
+        <section className="jm-carte jm-assistant__express" aria-labelledby="relecture-title">
+          <h2 id="relecture-title" ref={relectureDoc} tabIndex={-1} className="jm-fiche__titre">
+            Masquage prêt
+            {lot.total > 1 ? ` · document ${lot.index} sur ${lot.total}` : ""}
+          </h2>
+          <p className="jm-assistant__express-fichier">📎 {rel.preview.fileName}</p>
+          <p className="jm-fiche__aide">
+            {resumeMasquage
+              ? `Masqués : ${resumeMasquage}.`
+              : "Aucun nom ni coordonnée repéré dans ce document."}{" "}
+            Aucun nom connu ne reste visible.
+          </p>
+          {rel.preview.ocr ? (
+            <p className="jm-assistant__express-alerte">
+              Document scanné : une lettre mal lue peut laisser passer un nom. Un coup d'œil au
+              détail est conseillé.
+            </p>
+          ) : null}
+          {rel.suspects.length ? (
+            <p className="jm-fiche__aide">
+              Mots restés lisibles, à vérifier si l'un d'eux est un nom :{" "}
+              {rel.suspects.slice(0, 8).join(", ")}
+              {rel.suspects.length > 8 ? "…" : ""}
+            </p>
+          ) : null}
+          <div className="jm-fiche__actions">
+            <button
+              type="button"
+              className="jm-btn"
+              disabled={lecture !== null}
+              onClick={() => void joindreRelu()}
+            >
+              Valider le masquage
+            </button>
+            <button type="button" className="jm-btn jm-btn--clair" onClick={() => setDetail(true)}>
+              Voir le détail
+            </button>
+            <button
+              type="button"
+              className="jm-btn jm-btn--fantome"
+              onClick={() => abandonnerRelu()}
+            >
+              {attente.length ? "Passer ce document" : "Ne pas joindre"}
+            </button>
+            {attente.length ? (
+              <button
+                type="button"
+                className="jm-btn jm-btn--fantome"
+                onClick={() => abandonnerRelu(true)}
+              >
+                {attente.length > 1
+                  ? `Abandonner celui-ci et les ${attente.length} en attente`
+                  : "Abandonner celui-ci et le suivant"}
+              </button>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {vueDetail ? (
+        <RelectureDocument r={rel} headingRef={relectureDoc} position={lot}>
+          <button
+            type="button"
+            className="jm-btn"
+            style={{ width: "100%" }}
+            disabled={lecture !== null || (rel.preview?.leaks.length ?? 0) > 0}
+            onClick={() => void joindreRelu()}
+          >
+            Valider le masquage
+          </button>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Le document relu est rangé dans Documents et joint à votre demande. Rien ne part vers
+            l'IA avant que vous validiez la demande.
+            {attente.length ? ` Le suivant s'ouvre ensuite (${attente.length} en attente).` : ""}
+          </p>
           <button
             type="button"
             className="jm-btn jm-btn--fantome mt-2"
             style={{ width: "100%" }}
-            onClick={() => abandonnerRelu(true)}
+            onClick={() => abandonnerRelu()}
           >
-            {attente.length > 1
-              ? `Abandonner celui-ci et les ${attente.length} en attente`
-              : "Abandonner celui-ci et le suivant"}
+            {attente.length ? "Passer ce document" : "Ne pas joindre ce document"}
           </button>
-        ) : null}
-      </RelectureDocument>
+          {attente.length ? (
+            <button
+              type="button"
+              className="jm-btn jm-btn--fantome mt-2"
+              style={{ width: "100%" }}
+              onClick={() => abandonnerRelu(true)}
+            >
+              {attente.length > 1
+                ? `Abandonner celui-ci et les ${attente.length} en attente`
+                : "Abandonner celui-ci et le suivant"}
+            </button>
+          ) : null}
+          {!conflit ? (
+            <button
+              type="button"
+              className="jm-btn jm-btn--fantome mt-2"
+              style={{ width: "100%" }}
+              onClick={() => setDetail(false)}
+            >
+              Revenir à la vue simple
+            </button>
+          ) : null}
+        </RelectureDocument>
+      ) : null}
 
       <form
         className="jm-composer jm-assistant__saisie"

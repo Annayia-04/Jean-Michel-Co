@@ -49,7 +49,20 @@ export const assistantPrepare = createServerFn({ method: "POST" })
 export const assistantRun = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ approvalId: z.string().uuid() }))
-  .handler(({ data, context }) => runAssistant(data.approvalId, context.user.id));
+  .handler(async ({ data, context }) => {
+    const debut = Date.now();
+    try {
+      return await runAssistant(data.approvalId, context.user.id);
+    } catch (error) {
+      // Trace pour diagnostiquer un échec : durée et cause seulement. Les messages d'erreur de
+      // l'assistant ne contiennent ni nom ni texte de document (comptes, causes techniques).
+      const cause = error instanceof Error ? `${error.name} : ${error.message}` : String(error);
+      console.error(
+        `[assistant] demande en échec après ${Math.round((Date.now() - debut) / 1000)} s · ${cause.slice(0, 300)}`,
+      );
+      throw error;
+    }
+  });
 
 export const assistantDecide = createServerFn({ method: "POST" })
   .middleware([requireUser])
