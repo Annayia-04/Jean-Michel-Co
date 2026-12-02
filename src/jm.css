@@ -618,6 +618,10 @@
 }
 
 .jm-panneau {
+  /* La carte épouse son contenu au lieu d'étirer 100 vh : un panneau de trois lignes ne doit pas
+     laisser un grand blanc sous lui. Au-delà de la hauteur de l'écran, elle défile. */
+  align-self: start;
+  max-height: calc(100vh - 40px);
   background: var(--surface);
   border-radius: 14px;
   box-shadow:
