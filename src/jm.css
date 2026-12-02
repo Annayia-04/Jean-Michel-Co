@@ -3289,3 +3289,15 @@
 .jmc-tache__tableau tr[data-erreur] {
   color: var(--ink4);
 }
+/* Les en-têtes de ligne du classement gardent l'écriture normale (règle des écrans hérités). */
+.jm-bord .jmc-tache__tableau tbody th {
+  font: 600 13px/1.45 var(--sans);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink);
+}
+.jm-bord .jmc-tache__tableau tbody th span {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--ink4);
+}

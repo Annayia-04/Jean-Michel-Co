@@ -303,7 +303,10 @@ async function syntheseFinale(
     .filter(Boolean)
     .join("\n");
   const table = await loadTable();
-  if (findLeaks(user, table).length) return null;
+  if (findLeaks(user, table).length) {
+    console.error("[assistant] synthèse du tri non envoyée : un nom connu reste visible");
+    return null;
+  }
   const allowed = labelsOf(user);
   try {
     const r = await generateJson(
@@ -327,7 +330,10 @@ async function syntheseFinale(
       (v) => z.object({ synthese: z.string() }).parse(v),
     );
     return neutralize(r.synthese.trim(), allowed).slice(0, 1500) || null;
-  } catch {
+  } catch (error) {
+    console.error(
+      `[assistant] synthèse du tri en échec · ${error instanceof Error ? error.message.slice(0, 160) : "Erreur"}`,
+    );
     return null;
   }
 }
