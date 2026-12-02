@@ -1399,10 +1399,11 @@
 }
 
 .jm-lien-visite {
-  position: fixed;
-  /* Même filet que la carte : à droite du rail, sinon le lien masque la fin de la navigation. */
-  left: 144px;
-  bottom: 24px;
+  /* En flux, à la fin de la feuille : posé en `fixed` dans le coin bas-gauche, il recouvrait la
+     dernière ligne des réglages — « Revoir la visite » passait par-dessus le texte. */
+  position: static;
+  align-self: flex-start;
+  margin-top: 4px;
   display: inline-flex;
   align-items: center;
   min-height: 44px;
