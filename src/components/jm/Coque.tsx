@@ -15,6 +15,28 @@ const SECTIONS = [
   { to: "/dossiers", icone: "▥", libelle: "Dossiers" },
 ] as const;
 
+/** Le rail seul : réutilisé par les pages qui n'ont pas de colonne de commandes. */
+export function RailJm() {
+  return (
+    <nav className="jm-rail" aria-label="Sections">
+      {SECTIONS.map((section) => (
+        <Link
+          key={section.to}
+          to={section.to}
+          activeOptions={{ exact: section.to === "/" }}
+          className="jm-nav"
+          data-actif="false"
+        >
+          <span className="jm-nav__i" aria-hidden="true">
+            {section.icone}
+          </span>
+          <span className="jm-nav__t">{section.libelle}</span>
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 export function Coque({
   children,
   commandes,
@@ -28,22 +50,7 @@ export function Coque({
   return (
     <div className="jm">
       <div className="jm-canvas">
-        <nav className="jm-rail" aria-label="Sections">
-          {SECTIONS.map((section) => (
-            <Link
-              key={section.to}
-              to={section.to}
-              activeOptions={{ exact: section.to === "/" }}
-              className="jm-nav"
-              data-actif="false"
-            >
-              <span className="jm-nav__i" aria-hidden="true">
-                {section.icone}
-              </span>
-              <span className="jm-nav__t">{section.libelle}</span>
-            </Link>
-          ))}
-        </nav>
+        <RailJm />
 
         <main className="jm-bord">{children}</main>
 

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { AppShell } from "@/components/AppShell";
+import { Coque } from "@/components/jm/Coque";
 import { CriterionDialog } from "@/components/CampaignDialogs";
 import {
   AlertDialog,
@@ -84,58 +84,62 @@ function SettingsPage() {
   const done = setup.filter((s) => s.done).length;
 
   return (
-    <AppShell>
-      <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">Paramètres</h1>
-      <p className="mt-3 max-w-2xl text-muted-foreground">
-        Les réglages de {settings.organisation.name}. Renseignez chaque information dès que vous
-        l'avez : l'outil s'en sert immédiatement, sans autre intervention.
+    <Coque
+      commandes={
+        <>
+          <header className="jm-panneau__tete">
+            <span className="jm-panneau__avatar" aria-hidden="true">
+              JM
+            </span>
+            <span>
+              <b>Mise en service</b>
+              <i>
+                {done} / {setup.length} étapes terminées
+              </i>
+            </span>
+          </header>
+          <div className="jm-panneau__corps">
+            <ul className="jm-etapes">
+              {setup.map((item) => {
+                const target = sectionAnchors[item.section];
+                return (
+                  <li key={item.id} data-fait={item.done}>
+                    <span className="jm-etapes__point" aria-hidden="true">
+                      {item.done ? "✓" : "·"}
+                    </span>
+                    <span>
+                      <span className="jm-sr">{item.done ? "Terminé : " : "À faire : "}</span>
+                      {target.startsWith("#") ? (
+                        <a href={target} className="jm-etapes__lien">
+                          {item.label}
+                        </a>
+                      ) : (
+                        <Link
+                          to={target === "/" ? "/" : "/utilisateurs"}
+                          className="jm-etapes__lien"
+                        >
+                          {item.label}
+                        </Link>
+                      )}
+                      <em>{item.detail}</em>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </>
+      }
+    >
+      <p className="jm-bord__head">
+        Réglages <span>· {settings.organisation.name}</span>
+      </p>
+      <p className="jm-fiche__aide">
+        Renseignez chaque information dès que vous l'avez : l'outil s'en sert immédiatement, sans
+        autre intervention.
       </p>
 
-      <section
-        aria-labelledby="setup-title"
-        className="mt-8 rounded-lg border border-border bg-card p-5"
-      >
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 id="setup-title" className="font-display text-xl font-semibold">
-            Mise en service
-          </h2>
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {done} / {setup.length} étapes terminées
-          </span>
-        </div>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-          {setup.map((item) => {
-            const target = sectionAnchors[item.section];
-            return (
-              <li key={item.id} className="flex gap-3 text-sm">
-                <span
-                  aria-hidden
-                  className={`mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full text-xs font-semibold ${item.done ? "bg-success text-primary-foreground" : "bg-muted text-muted-foreground"}`}
-                >
-                  {item.done ? "✓" : "·"}
-                </span>
-                <div className="min-w-0">
-                  <p className="font-medium">
-                    <span className="sr-only">{item.done ? "Terminé : " : "À faire : "}</span>
-                    {target.startsWith("#") ? (
-                      <a href={target} className="hover:underline">
-                        {item.label}
-                      </a>
-                    ) : (
-                      <Link to={target === "/" ? "/" : "/utilisateurs"} className="hover:underline">
-                        {item.label}
-                      </Link>
-                    )}
-                  </p>
-                  <p className="text-muted-foreground">{item.detail}</p>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <div className="mt-10 space-y-8">
+      <div className="jm-fiches">
         <OrganisationSection settings={settings} />
         <IaSection settings={settings} />
         <CriteresSection settings={settings} />
@@ -144,7 +148,7 @@ function SettingsPage() {
         <SecuriteSection settings={settings} />
         {demoAvailable && <DemoSection />}
       </div>
-    </AppShell>
+    </Coque>
   );
 }
 
@@ -160,16 +164,12 @@ function SectionCard({
   children: ReactNode;
 }) {
   return (
-    <section
-      id={id}
-      aria-labelledby={`${id}-title`}
-      className="scroll-mt-6 rounded-lg border border-border bg-card p-6"
-    >
-      <h2 id={`${id}-title`} className="font-display text-2xl font-semibold">
+    <section id={id} aria-labelledby={`${id}-title`} className="jm-fiche jm-form">
+      <h2 id={`${id}-title`} className="jm-fiche__titre">
         {title}
       </h2>
-      <div className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</div>
-      <div className="mt-5">{children}</div>
+      <p className="jm-fiche__aide">{description}</p>
+      <div className="jm-fiche__corps">{children}</div>
     </section>
   );
 }

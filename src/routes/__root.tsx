@@ -10,6 +10,7 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { appliquerThemeNuit } from "@/lib/theme-nuit";
 
 import appCss from "../styles.css?url";
 import jmCss from "../jm.css?url";
@@ -143,6 +144,9 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  // La nuit tombe à 18 h, comme dans la maquette : l'attribut est posé côté client.
+  useEffect(() => appliquerThemeNuit(), []);
 
   return (
     <QueryClientProvider client={queryClient}>
