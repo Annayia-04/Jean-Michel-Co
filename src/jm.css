@@ -1620,3 +1620,131 @@
 .jm-canvas--simple .jm-bord {
   padding-bottom: 64px;
 }
+
+/* ---- bascule document / CV (fusion de /import) --------------------- */
+
+.jm-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.jm-seg__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: 500 12px/1 var(--sans);
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.jm-seg__item[data-actif="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.08);
+}
+
+.jm-seg__compte {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+  font: 600 10.5px/1.4 var(--mono);
+}
+
+.jm-cv {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jm-cv__titre {
+  margin: 0;
+  font: 400 clamp(20px, 2vw, 26px) / 1.2 var(--serif);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.jm-cv__aide {
+  margin: 0;
+  max-width: 62ch;
+  font: 13px/1.55 var(--sans);
+  color: var(--ink2);
+}
+
+.jm-cv__reglages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.jm-cv__liste ul,
+.jm-cv__resultats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 12.5px/1.5 var(--sans);
+  color: var(--ink2);
+}
+
+.jm-cv__liste li span {
+  color: var(--ink4);
+  font: 11px/1.4 var(--mono);
+}
+
+.jm-cv__resultats li[data-ok="false"] {
+  color: var(--alert);
+}
+
+.jm-gmail {
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.jm-gmail__titre {
+  margin: 0;
+  font: 600 10.5px/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.jm-gmail__texte {
+  margin: 0;
+  font: 13px/1.55 var(--sans);
+  color: var(--ink2);
+}
+
+.jm-gmail__point {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success, #5f6b3a);
+  margin-right: 4px;
+}
+
+.jm-gmail__labels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 11.5px/1.6 var(--mono);
+  color: var(--ink2);
+}

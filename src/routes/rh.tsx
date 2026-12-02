@@ -38,11 +38,11 @@ function Dashboard() {
   const setupDone = setup ? setup.filter((s) => s.done).length : 0;
   const s = (n: number) => (n > 1 ? "s" : "");
   const todo = [
-    { n: dashboard.toReview, label: "CV à relire avant analyse", to: "/import" as const },
+    { n: dashboard.toReview, label: "CV à relire avant analyse", to: "/anonymiser" as const },
     {
       n: dashboard.problems,
       label: `CV en erreur ou illisible${s(dashboard.problems)}`,
-      to: "/import" as const,
+      to: "/anonymiser" as const,
     },
     {
       n: dashboard.toProcess,
