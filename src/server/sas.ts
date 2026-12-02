@@ -113,13 +113,34 @@ export function suspectWords(labeled: string, keep: string[]) {
 
 function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoices): SasPreview {
   const res = pseudonymize(p.text, table, options(p, choices));
+  // Longueur de l'extrait de part et d'autre du jeton : assez pour lire la phrase, assez court
+  // pour que six extraits tiennent dans la zone de preuve.
+  const CONTEXTE = 90;
+  const MAX_OCCURRENCES = 8;
+  const extrait = (start: number, end: number) => {
+    const avant = p.text.slice(Math.max(0, start - CONTEXTE), start);
+    const apres = p.text.slice(end, Math.min(p.text.length, end + CONTEXTE));
+    return `${start > CONTEXTE ? "… " : ""}${avant}${p.text.slice(start, end)}${apres}${
+      end + CONTEXTE < p.text.length ? " …" : ""
+    }`.replace(/\s+/g, " ");
+  };
   const byLabel = new Map<string, SasGroup>();
   for (const r of res.replacements) {
     const base = r.label.replace(/_NOM$/, "");
-    const group = byLabel.get(base) ?? { label: base, kind: r.kind, originals: [], count: 0 };
+    const group =
+      byLabel.get(base) ??
+      { label: base, kind: r.kind, originals: [], count: 0, occurrences: [] };
     group.count++;
     const shown = r.original.replace(/\s+/g, " ").trim();
     if (!group.originals.some((o) => normalize(o) === normalize(shown))) group.originals.push(shown);
+    if (group.occurrences.length < MAX_OCCURRENCES) {
+      group.occurrences.push({
+        start: r.start,
+        end: r.end,
+        excerpt: extrait(r.start, r.end),
+        token: shown,
+      });
+    }
     byLabel.set(base, group);
   }
   const groups = [...byLabel.values()].sort(

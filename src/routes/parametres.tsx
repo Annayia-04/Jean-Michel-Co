@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -344,6 +344,66 @@ function IaSection({ settings }: { settings: PublicSettings }) {
     !!apiKey.trim();
   const canTest = !unsaved && (settings.ia.provider === "ollama" || settings.ia.apiKey.set);
 
+  // Téléchargement du modèle local : suivi par EventSource sur /api/ia/modele.
+  const [telechargement, setTelechargement] = useState<{
+    actif: boolean;
+    percent: number;
+    statut: string;
+    erreur: boolean;
+  } | null>(null);
+  const source = useRef<EventSource | null>(null);
+  useEffect(() => () => source.current?.close(), []);
+
+  function telechargerModele() {
+    source.current?.close();
+    setTelechargement({ actif: true, percent: 0, statut: "Connexion à Ollama…", erreur: false });
+    const flux = new EventSource("/api/ia/modele");
+    source.current = flux;
+
+    flux.onmessage = (evenement) => {
+      const donnees = JSON.parse(evenement.data) as {
+        status?: string;
+        percent?: number;
+        done?: boolean;
+        erreur?: boolean;
+      };
+      if (donnees.erreur) {
+        flux.close();
+        setTelechargement({
+          actif: false,
+          percent: 0,
+          statut: donnees.status ?? "Le téléchargement a échoué.",
+          erreur: true,
+        });
+        return;
+      }
+      setTelechargement((precedent) => ({
+        actif: !donnees.done,
+        percent: donnees.percent ?? precedent?.percent ?? 0,
+        statut: donnees.status ?? precedent?.statut ?? "",
+        erreur: false,
+      }));
+      if (donnees.done) {
+        flux.close();
+        void refresh("Modèle téléchargé.");
+      }
+    };
+
+    flux.onerror = () => {
+      flux.close();
+      setTelechargement((precedent) =>
+        precedent?.percent === 100
+          ? precedent
+          : {
+              actif: false,
+              percent: precedent?.percent ?? 0,
+              statut: "La connexion s'est interrompue. Relancez le téléchargement.",
+              erreur: true,
+            },
+      );
+    };
+  }
+
   async function save(extra: { clearApiKey?: boolean } = {}) {
     setBusy("save");
     try {
@@ -432,9 +492,10 @@ function IaSection({ settings }: { settings: PublicSettings }) {
                 aria-describedby="ollama-model-help"
               />
               <p id="ollama-model-help" className="text-xs text-muted-foreground">
-                Nom du modèle dans Ollama, par exemple « mistral » (environ 4 Go, 8 Go de mémoire)
-                ou « mistral-small » (plus précis, 16 Go de mémoire ou plus). Pour l'installer :{" "}
-                <code className="font-mono">ollama pull {ollamaModel || "mistral"}</code>
+                Nom du modèle dans Ollama. « ministral-3:3b » (environ 3 Go, 8 Go de mémoire) est le
+                plus petit Mistral et le seul qui reste fluide sur un processeur ; « mistral » (7B,
+                4 Go) est plus précis mais deux fois plus lourd. Pour l'installer :{" "}
+                <code className="font-mono">ollama pull {ollamaModel || "ministral-3:3b"}</code>
               </p>
             </div>
             <div className="space-y-2">
@@ -509,6 +570,50 @@ function IaSection({ settings }: { settings: PublicSettings }) {
             {busy === "test" ? "Test en cours…" : "Tester"}
           </Button>
         </div>
+
+        {provider === "ollama" && (
+          <div className="space-y-2 rounded-md border border-dashed p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={Boolean(telechargement?.actif) || unsaved}
+                title={unsaved ? "Enregistrez d'abord les changements." : undefined}
+                onClick={telechargerModele}
+              >
+                {telechargement?.actif ? "Téléchargement en cours…" : "Télécharger le modèle"}
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                « {settings.ia.ollamaModel} » est récupéré par Ollama et rangé dans son dossier de
+                modèles, sur cet ordinateur. Comptez plusieurs minutes selon la connexion.
+              </span>
+            </div>
+            {telechargement && (
+              <div className="space-y-1" role="status" aria-live="polite">
+                <div
+                  className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-muted"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={telechargement.percent}
+                  aria-label="Téléchargement du modèle local"
+                >
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-300"
+                    style={{ width: `${telechargement.percent}%` }}
+                  />
+                </div>
+                <p
+                  className={`text-xs ${telechargement.erreur ? "text-destructive" : "text-muted-foreground"}`}
+                >
+                  {telechargement.statut}
+                  {telechargement.actif ? ` — ${telechargement.percent} %` : ""}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         <TestBadge result={settings.ia.lastTest} />
       </div>
     </SectionCard>

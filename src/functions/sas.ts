@@ -22,6 +22,7 @@ import {
   validateDocument,
 } from "@/server/sas";
 import { requireUser } from "./auth";
+import { docxBlob } from "@/lib/word-export";
 
 const choicesSchema = z.object({
   id: z.string().uuid(),
@@ -138,3 +139,44 @@ export const sasAnswers = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ documentId: z.string().uuid() }))
   .handler(({ data }) => listAnswers(data.documentId));
+
+// Écran 11 — le brouillon. On ne stocke rien de plus : le texte saisi est mis en forme dans un
+// .docx, puis passe par le même guichet que n'importe quel document déposé (lecture, repérage,
+// étiquetage). Un brouillon se vérifie donc exactement comme un contrat reçu, et rien n'est
+// conservé avant la validation.
+const brouillonSchema = z.object({
+  titre: z.string().trim().min(3, "Le titre est trop court.").max(200),
+  categorie: z.string().trim().max(60),
+  dateEffet: z.string().trim().max(20),
+  montant: z.string().trim().max(40),
+  corps: z.string().trim().min(20, "Le corps du document est trop court.").max(20000),
+});
+
+function nomDeFichier(titre: string) {
+  const base = titre
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase()
+    .slice(0, 60);
+  return `${base || "brouillon"}.docx`;
+}
+
+export const sasBrouillon = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(brouillonSchema)
+  .handler(async ({ data }) => {
+    const entete = [
+      data.categorie ? `Catégorie : ${data.categorie}` : null,
+      data.dateEffet ? `Date d'effet : ${data.dateEffet}` : null,
+      data.montant ? `Montant : ${data.montant}` : null,
+    ].filter(Boolean);
+    const texte = [`# ${data.titre}`, ...(entete.length ? ["", ...entete] : []), "", data.corps].join(
+      String.fromCharCode(10),
+    );
+
+    const docx = await docxBlob(texte, { title: data.titre, organisation: "" });
+    const octets = new Uint8Array(await docx.arrayBuffer());
+    return receiveDocument(nomDeFichier(data.titre), octets);
+  });

@@ -83,7 +83,23 @@ export const MANUAL_KINDS = [
   { kind: "AUTRE", label: "Autre" },
 ] as const satisfies readonly { kind: Kind; label: string }[];
 
-export type SasGroup = { label: string; kind: Kind; originals: string[]; count: number };
+// Un endroit du document où le jeton apparaît : de quoi juger sur pièce, sans visionneuse de pages.
+export type SasOccurrence = {
+  start: number;
+  end: number;
+  // Extrait du texte d'origine autour du jeton (lignes aplaties, sans mise en forme).
+  excerpt: string;
+  // Le jeton tel qu'il est écrit dans le document, surligné dans l'extrait.
+  token: string;
+};
+
+export type SasGroup = {
+  label: string;
+  kind: Kind;
+  originals: string[];
+  count: number;
+  occurrences: SasOccurrence[];
+};
 
 export type SasPreview = {
   id: string;

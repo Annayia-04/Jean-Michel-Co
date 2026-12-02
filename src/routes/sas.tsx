@@ -1,7 +1,9 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AppShell } from "@/components/AppShell";
+import { Coque } from "@/components/jm/Coque";
+import { PanneauDocuments } from "@/components/jm/PanneauDocuments";
+import { ZonePreuve } from "@/components/jm/ZonePreuve";
 import { SimpleMarkdown } from "@/components/SimpleMarkdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +14,7 @@ import { mailAccept, mailIgnore, mailList } from "@/functions/mail";
 import {
   sasAddToCampaign,
   sasAsk,
+  sasBrouillon,
   sasCampaignBrief,
   sasForget,
   sasLabelValues,
@@ -26,6 +29,7 @@ import {
 } from "@/functions/sas";
 import { BLANK, docxBlob, fillDocument, placeholdersOf, remainingMarkers } from "@/lib/word-export";
 import { MAX_FILE_MB } from "@/lib/candidate-types";
+import { prendreFichier } from "@/lib/depot";
 import type { Kind } from "@/lib/pseudonymize";
 import {
   DOC_TYPES,
@@ -118,9 +122,19 @@ async function copyText(text: string, success: string) {
 function SasPage() {
   const preset = Route.useSearch();
   const [step, setStep] = useState<Step>("depot");
+  // Documents déjà rangés, pour la colonne de commandes (écran 5). Rechargés à chaque étape :
+  // une validation ou un « enregistrer seulement » en ajoute un.
+  const [documents, setDocuments] = useState<Awaited<ReturnType<typeof sasListStored>>>([]);
+  useEffect(() => {
+    void sasListStored()
+      .then(setDocuments)
+      .catch(() => setDocuments([]));
+  }, [step]);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<SasPreview | null>(null);
+  // Entité dont on montre les extraits dans la zone de preuve (écran 2).
+  const [preuve, setPreuve] = useState<string | null>(null);
   const [keep, setKeep] = useState<string[]>([]);
   const [manual, setManual] = useState<{ kind: Kind; value: string }[]>([]);
   const [dismissed, setDismissed] = useState<string[]>([]);
@@ -156,6 +170,23 @@ function SasPage() {
   useEffect(() => {
     if (preset.stocke) void openStored(preset.stocke);
   }, [preset.stocke]);
+
+  // Écran 11 : le brouillon arrive vérifié depuis `/brouillon` (même guichet qu'un dépôt), il ne
+  // reste qu'à le reprendre en relecture. La clé est relue une fois puis effacée.
+  useEffect(() => {
+    try {
+      const brut = sessionStorage.getItem("jm:brouillon-preview");
+      if (!brut) return;
+      sessionStorage.removeItem("jm:brouillon-preview");
+      const p = JSON.parse(brut) as Awaited<ReturnType<typeof sasBrouillon>>;
+      setPreview(p);
+      setDocType(preset.type ?? p.docType);
+      setStep("relecture");
+      setTimeout(() => reviewHeading.current?.focus(), 50);
+    } catch {
+      // Brouillon illisible : on laisse l'écran de dépôt, rien n'est perdu côté serveur.
+    }
+  }, []);
 
   // Chronomètre de la relecture (objectif : moins de 2 minutes).
   useEffect(() => {
@@ -218,6 +249,18 @@ function SasPage() {
       setBusy(false);
     }
   }
+
+  // Fichier déposé sur l'écran « Anonymiser » de la maquette V2 : le parcours l'enchaîne ici,
+  // une seule fois, sans redemander le fichier. Il n'a jamais quitté la mémoire du navigateur.
+  const fichierRepris = useRef(false);
+  useEffect(() => {
+    if (fichierRepris.current) return;
+    fichierRepris.current = true;
+    const enAttente = prendreFichier();
+    if (enAttente) void receive(enAttente);
+    // `receive` change à chaque rendu : la reprise ne doit avoir lieu qu'à l'ouverture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function refresh(next: { keep?: string[]; manual?: { kind: Kind; value: string }[]; docType?: DocType }) {
     if (!preview) return;
@@ -480,33 +523,51 @@ function SasPage() {
 
   const elapsed = Math.max(0, Math.round((now - reviewStart) / 1000));
   const suspects = (preview?.suspects ?? []).filter((s) => !dismissed.includes(s));
+  const groupeChoisi = preview?.groups.find((g) => g.label === preuve) ?? preview?.groups[0];
   const stepIndex = step === "document" ? 3 : STEPS.findIndex((s) => s.id === step);
   const offerDocument = promptId in NEW_DOCUMENT_PROMPTS || placeholdersOf(answer).length > 0;
 
   return (
-    <AppShell>
-      <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">Sas IA</h1>
-      <p className="mt-3 max-w-2xl text-muted-foreground">
-        Utilisez l'IA sur vos contrats, devis ou CV sans lui confier de noms : les personnes et les entreprises sont
-        remplacées par des étiquettes, vous vérifiez, puis les vrais noms reviennent dans la réponse. Le document
-        d'origine ne quitte pas cet ordinateur.
+    <Coque
+      commandes={
+        <PanneauDocuments
+          documents={documents}
+          aVerifier={
+            step === "relecture" && preview
+              ? {
+                  titre: preview.fileName,
+                  dossier: DOC_TYPES[docType],
+                  restants: preview.leaks.length,
+                }
+              : null
+          }
+        />
+      }
+      pastille={documents.length}
+    >
+      <p className="jm-bord__head">
+        Anonymiser <span>· {STEPS[Math.max(0, stepIndex)]?.label}</span>
       </p>
 
-      <ol className="mt-8 flex flex-wrap gap-2" aria-label="Étapes">
-        {STEPS.map((s, i) => (
-          <li
-            key={s.id}
-            aria-current={i === stepIndex ? "step" : undefined}
-            className={`rounded-full border px-3 py-1 text-sm ${i === stepIndex ? "border-primary bg-primary text-primary-foreground" : i < stepIndex ? "border-primary/40 text-primary" : "border-border text-muted-foreground"}`}
-          >
-            {i + 1}. {s.label}
-          </li>
-        ))}
-      </ol>
-
       {step === "depot" && (
-        <section aria-labelledby="depot-title" className="mt-6 rounded-lg border border-border bg-card p-6">
-          <h2 id="depot-title" className="font-display text-2xl font-semibold">Déposer un document</h2>
+        <section aria-labelledby="depot-title" className="jm-fiche">
+          <h2 id="depot-title" className="jm-fiche__titre">Déposer un document</h2>
+          {busy ? (
+            <div className="jm-traitement" role="status" aria-live="polite">
+              <span className="jm-traitement__point" aria-hidden="true" />
+              <p className="jm-traitement__titre">Lecture du document…</p>
+              <ol className="jm-traitement__etapes">
+                <li>Lecture</li>
+                <li>Repérage</li>
+                <li>Masquage</li>
+                <li>Rangement</li>
+              </ol>
+              <p className="jm-traitement__note">
+                Un scan passe par la reconnaissance de caractères, plus lente qu'un PDF déjà
+                lisible. Aucune durée n'est annoncée à l'avance : c'est une mesure, pas une promesse.
+              </p>
+            </div>
+          ) : (
           <label
             onDragOver={(e) => {
               e.preventDefault();
@@ -518,7 +579,8 @@ function SasPage() {
               setDragging(false);
               void receive(e.dataTransfer.files[0]);
             }}
-            className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-10 text-center transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${dragging ? "border-primary bg-primary/5" : "border-border hover:bg-secondary/60"}`}
+            className="jm-drop jm-drop--fiche"
+            data-survol={dragging}
           >
             <input
               type="file"
@@ -530,53 +592,76 @@ function SasPage() {
                 e.target.value = "";
               }}
             />
-            <span className="font-display text-lg">{busy ? "Lecture et étiquetage… (un scan peut prendre quelques secondes par page)" : "Déposez un contrat, un devis ou un CV"}</span>
-            <span className="mt-1 text-sm text-muted-foreground">
-              {SAS_FORMATS_LABEL} · {MAX_FILE_MB} Mo maximum · ou cliquez pour parcourir
+            <span className="jm-drop__icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M12 15V4m0 0 4 4m-4-4L8 8M4 20h16"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </span>
+            <p className="jm-drop__titre">
+              {busy ? "Lecture et étiquetage… (un scan peut prendre quelques secondes par page)" : "Déposez un PDF, un Word, un scan ou une photo"}
+            </p>
+            <p className="jm-drop__sous">
+              Vos noms sont masqués, la lecture se fait ici. Rien ne part sur le réseau.
+            </p>
+            <span className="jm-drop__bouton">Parcourir les fichiers</span>
+            <p className="jm-drop__formats">
+              {SAS_FORMATS_LABEL} · {MAX_FILE_MB} Mo max
+            </p>
           </label>
+          )}
         </section>
       )}
 
       {step === "depot" && (
-        <section aria-labelledby="mail-title" className="mt-6 rounded-lg border border-border bg-card p-6">
+        <section aria-labelledby="mail-title" className="jm-fiche">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 id="mail-title" className="font-display text-2xl font-semibold">
+            <h2 id="mail-title" className="jm-fiche__titre">
               Reçus par e-mail{mail.length ? ` (${mail.length})` : ""}
             </h2>
             {gmailConfigured && (
-              <Button size="sm" variant="outline" disabled={syncing} onClick={() => void syncMail()}>
+              <button type="button" className="jm-btn jm-btn--clair" disabled={syncing} onClick={() => void syncMail()}>
                 {syncing ? "Relève en cours…" : "Relever la boîte maintenant"}
-              </Button>
+              </button>
             )}
           </div>
           {!gmailConfigured ? (
-            <p className="mt-2 text-sm text-muted-foreground">
+            <p className="jm-fiche__aide">
               Boîte Gmail non configurée : l'administratrice la relie dans Paramètres › Boîte Gmail.
             </p>
           ) : mail.length === 0 ? (
-            <p className="mt-2 text-sm text-muted-foreground">
+            <p className="jm-fiche__aide">
               Aucune pièce jointe à importer. Les pièces jointes reçues sont proposées ici ; rien n'est importé sans votre accord.
             </p>
           ) : (
-            <ul className="mt-3 divide-y divide-border rounded-md border border-border">
+            <ul className="jm-liste--pieces">
               {mail.map((m) => (
-                <li key={m.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-                  <div className="min-w-0 flex-1">
-                    <p className="break-all font-medium">{m.fileName}</p>
-                    <p className="text-xs text-muted-foreground">
+                <li key={m.id} className="jm-piece">
+                  <div className="jm-piece__corps">
+                    <p className="jm-piece__nom">{m.fileName}</p>
+                    <p className="jm-piece__meta">
                       {m.campaignTitle ? `CV pour « ${m.campaignTitle} »` : DOC_TYPES[m.docType]}
                       {m.fromAddress ? ` · de ${m.fromAddress}` : ""}
                       {m.receivedAt ? ` · ${new Date(m.receivedAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : ""}
                     </p>
-                    {m.subject && <p className="truncate text-xs text-muted-foreground">Objet : {m.subject}</p>}
+                    {m.subject && <p className="jm-piece__meta">Objet : {m.subject}</p>}
                   </div>
-                  <Button size="sm" disabled={busy} onClick={() => void acceptMail(m.id)}>
+                  <button type="button" className="jm-btn" disabled={busy} onClick={() => void acceptMail(m.id)}>
                     {m.campaignId ? "Importer dans la campagne" : "Importer dans le Sas"}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => void ignoreMail(m.id)} aria-label={`Ignorer ${m.fileName}`}>
+                  </button>
+                  <button
+                    type="button"
+                    className="jm-btn jm-btn--fantome"
+                    onClick={() => void ignoreMail(m.id)}
+                    aria-label={`Ignorer ${m.fileName}`}
+                  >
                     Ignorer
-                  </Button>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -585,30 +670,37 @@ function SasPage() {
       )}
 
       {step === "depot" && (
-        <section aria-labelledby="stockes-title" className="mt-6 rounded-lg border border-border bg-card p-6">
-          <h2 id="stockes-title" className="font-display text-2xl font-semibold">Documents stockés</h2>
+        <section aria-labelledby="stockes-title" className="jm-fiche">
+          <h2 id="stockes-title" className="jm-fiche__titre">Documents stockés</h2>
           {stored.length === 0 ? (
-            <p className="mt-2 text-sm text-muted-foreground">
+            <p className="jm-fiche__aide">
               Aucun document stocké. Pendant la relecture, « Stocker seulement » enregistre un document sans l'envoyer à l'IA.
             </p>
           ) : (
-            <ul className="mt-3 divide-y divide-border rounded-md border border-border">
+            <ul className="jm-liste--pieces">
               {stored.map((d) => (
-                <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{d.fileName}</p>
-                    <p className="text-xs text-muted-foreground">
+                <li key={d.id} className="jm-piece">
+                  <div className="jm-piece__corps">
+                    <p className="jm-piece__nom">{d.fileName}</p>
+                    <p className="jm-piece__meta">
                       {DOC_TYPES[d.docType]} · {new Date(d.createdAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
                       {d.author ? ` · ${d.author}` : ""}
                     </p>
                   </div>
-                  <Button size="sm" variant="outline" asChild>
-                    <a href={`/api/sas-document/${d.id}`} target="_blank" rel="noreferrer">Ouvrir le fichier</a>
-                  </Button>
-                  <Button size="sm" disabled={busy} onClick={() => void openStored(d.id)}>Demander à l'IA</Button>
-                  <Button size="sm" variant="ghost" onClick={() => void trashStored(d.id, d.fileName)} aria-label={`Mettre ${d.fileName} à la corbeille`}>
+                  <a className="jm-btn jm-btn--clair" href={`/api/sas-document/${d.id}`} target="_blank" rel="noreferrer">
+                    Ouvrir le fichier
+                  </a>
+                  <button type="button" className="jm-btn" disabled={busy} onClick={() => void openStored(d.id)}>
+                    Demander à l'IA
+                  </button>
+                  <button
+                    type="button"
+                    className="jm-btn jm-btn--fantome"
+                    onClick={() => void trashStored(d.id, d.fileName)}
+                    aria-label={`Mettre ${d.fileName} à la corbeille`}
+                  >
                     Supprimer
-                  </Button>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -617,11 +709,11 @@ function SasPage() {
       )}
 
       {step === "relecture" && preview && (
-        <section aria-labelledby="relecture-title" className="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-          <div className="rounded-lg border border-border bg-card p-6">
+        <section aria-labelledby="relecture-title" className="jm-verif">
+          <div className="jm-carte">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 id="relecture-title" ref={reviewHeading} tabIndex={-1} className="font-display text-2xl font-semibold focus:outline-none">
+                <h2 id="relecture-title" ref={reviewHeading} tabIndex={-1} className="jm-fiche__titre focus:outline-none">
                   Vérifiez ce qui sera masqué
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">{preview.fileName}</p>
@@ -669,6 +761,17 @@ function SasPage() {
               </p>
             )}
 
+            <ZonePreuve groupe={groupeChoisi} nombre={preview.groups.length} />
+
+            <details className="mt-6 rounded-md border border-border">
+              <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Voir le texte qui sera envoyé</summary>
+              <pre className="max-h-96 overflow-auto whitespace-pre-wrap border-t border-border p-3 text-xs">{preview.labeledText}</pre>
+            </details>
+          </div>
+
+          <aside className="jm-verif__cote">
+            <div className="jm-carte">
+              <h3 className="jm-carte__titre">Ce qui sera masqué</h3>
             <p className="mt-4 text-sm text-muted-foreground">
               Décochez un élément masqué à tort. Chaque étiquette remplace toujours la même personne ou entreprise.
             </p>
@@ -679,7 +782,12 @@ function SasPage() {
                   {preview.groups
                     .filter((g) => g.kind === kind)
                     .map((g) => (
-                      <li key={g.label} className="flex items-center gap-3 px-3 py-2 text-sm">
+                      <li
+                        key={g.label}
+                        onClick={() => setPreuve(g.label)}
+                        data-choisi={groupeChoisi?.label === g.label}
+                        className="jm-decision"
+                      >
                         <input
                           type="checkbox"
                           id={`g-${g.label}`}
@@ -717,15 +825,10 @@ function SasPage() {
               </div>
             )}
 
-            <details className="mt-6 rounded-md border border-border">
-              <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Voir le texte qui sera envoyé</summary>
-              <pre className="max-h-96 overflow-auto whitespace-pre-wrap border-t border-border p-3 text-xs">{preview.labeledText}</pre>
-            </details>
-          </div>
+            </div>
 
-          <aside className="flex flex-col gap-6">
-            <div className="rounded-lg border border-border bg-card p-6">
-              <h3 className="font-display text-lg font-semibold">Un oubli ?</h3>
+            <div className="jm-carte">
+              <h3 className="jm-carte__titre">Un oubli ?</h3>
               <p className="mt-1 text-sm text-muted-foreground">Le terme sera masqué ici et dans tous vos documents suivants.</p>
               <form
                 className="mt-3 flex flex-col gap-2"
@@ -753,8 +856,8 @@ function SasPage() {
               </form>
             </div>
 
-            <div className="rounded-lg border border-border bg-card p-6">
-              <h3 className="font-display text-lg font-semibold">Mots à vérifier</h3>
+            <div className="jm-carte">
+              <h3 className="jm-carte__titre">Mots à vérifier</h3>
               <p className="mt-1 text-sm text-muted-foreground">
                 Mots avec une majuscule qui n'ont pas été masqués. Un nom de personne ou d'entreprise ? Masquez-le.
               </p>
@@ -776,7 +879,7 @@ function SasPage() {
               )}
             </div>
 
-            <div className="rounded-lg border border-border bg-card p-6">
+            <div className="jm-carte">
               {preview.leaks.length > 0 && (
                 <p role="alert" className="mb-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   Encore visible dans le texte : {preview.leaks.join(", ")}. Masquez-le avant de continuer.
@@ -803,9 +906,9 @@ function SasPage() {
       )}
 
       {step === "demande" && (
-        <section aria-labelledby="demande-title" className="mt-6 rounded-lg border border-border bg-card p-6">
+        <section aria-labelledby="demande-title" className="jm-fiche">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 id="demande-title" className="font-display text-2xl font-semibold">Demandez à l'IA</h2>
+            <h2 id="demande-title" className="jm-fiche__titre">Demandez à l'IA</h2>
             {reviewSeconds > 0 ? (
               <p className={`rounded-md px-3 py-1 text-sm ${reviewSeconds <= REVIEW_TARGET_S ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
                 Relu en {duration(reviewSeconds)}
@@ -903,9 +1006,9 @@ function SasPage() {
       )}
 
       {step === "restitution" && restored && (
-        <section aria-labelledby="restitution-title" className="mt-6 rounded-lg border border-border bg-card p-6">
+        <section aria-labelledby="restitution-title" className="jm-fiche">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 id="restitution-title" className="font-display text-2xl font-semibold">Réponse avec les vrais noms</h2>
+            <h2 id="restitution-title" className="jm-fiche__titre">Réponse avec les vrais noms</h2>
             <p className="rounded-md bg-secondary px-3 py-1 text-sm">
               Tâche complète en {duration(taskSeconds)}
               {reviewSeconds > 0 ? ` · relecture ${duration(reviewSeconds)}` : ""}
@@ -955,8 +1058,8 @@ function SasPage() {
 
       {step === "document" && (
         <section aria-labelledby="document-title" className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-          <div className="rounded-lg border border-border bg-card p-6">
-            <h2 id="document-title" className="font-display text-2xl font-semibold">Compléter le document</h2>
+          <div className="jm-carte">
+            <h2 id="document-title" className="jm-fiche__titre">Compléter le document</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Les données ci-dessous viennent de votre document d'origine. Gardez-les ou remplacez-les (par exemple
               pour un nouveau salarié). Rien de tout cela n'est envoyé à l'IA.
@@ -1022,14 +1125,14 @@ function SasPage() {
             </p>
           </div>
 
-          <div className="rounded-lg border border-border bg-card p-6">
-            <h3 className="font-display text-lg font-semibold">Aperçu</h3>
+          <div className="jm-carte">
+            <h3 className="jm-carte__titre">Aperçu</h3>
             <div className="mt-3 max-h-[40rem] overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background p-4 text-sm">
               {finalText}
             </div>
           </div>
         </section>
       )}
-    </AppShell>
+    </Coque>
   );
 }

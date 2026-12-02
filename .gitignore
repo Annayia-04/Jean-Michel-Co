@@ -48,3 +48,9 @@ demo/
 
 # Construction Vercel
 .vercel
+
+# Bureau Tauri : le binaire Node recopié, la page d'amorçage et le dossier de compilation
+src-tauri/binaries/
+src-tauri/target/
+src-tauri/gen/
+dist-ui/

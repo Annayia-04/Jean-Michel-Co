@@ -1,5 +1,6 @@
 import { openAiErrorMessage } from "./openai-errors";
 import { getAiConfig } from "./settings";
+import { demarrerMoteur } from "./runtime-local";
 
 // Point d'entrée unique de l'IA qui rédige (Sas, analyse des CV, consigne de la recruteuse).
 // Le fournisseur se choisit dans Paramètres › Intelligence artificielle :
@@ -30,7 +31,12 @@ export const NO_OPENAI_KEY =
 
 export async function generateText(options: GenerateOptions): Promise<string> {
   const config = await getAiConfig();
-  if (config.provider === "ollama") return ollamaChat(config.ollama, options);
+  if (config.provider === "ollama") {
+    // Le moteur vit dans le dossier de données de l'application : on s'assure qu'il tourne avant
+    // de lui parler, sinon le premier message d'un poste neuf échoue sans raison visible.
+    await demarrerMoteur();
+    return ollamaChat(config.ollama, options);
+  }
   return openAiResponse(config.openai, options);
 }
 

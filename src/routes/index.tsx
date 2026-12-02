@@ -1,65 +1,165 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { FileSignature, Receipt, ShieldCheck, Users } from "lucide-react";
-import { AppShell } from "@/components/AppShell";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useRef, useState, type FormEvent } from "react";
+import { Enseigne } from "@/components/jm/Enseigne";
+import { Visite } from "@/components/jm/Visite";
 
-// Accueil après connexion : quatre portes d'entrée. Le recrutement (espace RH) n'en est qu'une.
+// Accueil « seuil », reprise exacte de docs/02-ux-ui/prototypes/jean-michel.html :
+// enseigne, nom, filet de section, champ, trois exemples, sortie sans l'assistant, mention.
+// La colonne fait 720 px à `12.5 % + 24 px` du bord ; les repères sont à `75 % + 24 px`.
+// La salutation n'est jamais portée par l'enseigne seule : le titre lu est le `h1` masqué.
 export const Route = createFileRoute("/")({
   head: () => ({
-    meta: [{ name: "description", content: "Choisissez un espace : Sas IA, RH, contrats ou devis." }],
+    meta: [
+      {
+        name: "description",
+        content:
+          "Posez une question sur un document, ou déposez-le : vos noms sont masqués avant toute lecture.",
+      },
+    ],
   }),
-  component: HomePage,
+  component: Accueil,
 });
 
-const SPACES = [
-  {
-    to: "/sas",
-    title: "Sas IA",
-    text: "Confiez n'importe quel document à l'IA sans lui donner de noms : étiquetage, vérification, puis vrais noms restaurés dans la réponse.",
-    Icon: ShieldCheck,
-  },
-  {
-    to: "/rh",
-    title: "RH",
-    text: "Campagnes de recrutement, réception et tri des CV anonymisés, préparation des entretiens.",
-    Icon: Users,
-  },
-  {
-    to: "/contrats",
-    title: "Contrats",
-    text: "Points de vigilance d'un contrat, avenant de passage en CDI, nouveau contrat à partir d'un ancien.",
-    Icon: FileSignature,
-  },
-  {
-    to: "/devis",
-    title: "Devis",
-    text: "Analyse d'un devis ou d'un appel d'offres confidentiel, sans révéler vos clients ni vos fournisseurs.",
-    Icon: Receipt,
-  },
+// Les trois demandes de la cliente (PRD, PO-16), pas trois cas d'école.
+const EXEMPLES = [
+  { label: "Relire un contrat", type: "contrat_travail" },
+  { label: "Trier 10 CV", type: "cv" },
+  { label: "Analyser un devis", type: "devis" },
 ] as const;
 
-function HomePage() {
-  const { user, orgName } = Route.useRouteContext();
-  const first = user?.name?.split(" ")[0];
+function Accueil() {
+  const { user } = Route.useRouteContext();
+  const navigate = useNavigate();
+  const [demande, setDemande] = useState("");
+  const champ = useRef<HTMLTextAreaElement>(null);
+  const prenom = user?.name?.split(" ")[0] ?? "vous";
+
+  // La demande libre est reprise par l'étape « Demander » du parcours : on la dépose en mémoire
+  // de session seulement, jamais sur le disque (le texte d'origine ne s'écrit pas).
+  function envoyer(event: FormEvent) {
+    event.preventDefault();
+    const texte = demande.trim();
+    if (!texte) return;
+    try {
+      sessionStorage.setItem("jm:demande", texte);
+    } catch {
+      // Stockage indisponible (navigation privée) : la demande n'est simplement pas reprise.
+    }
+    void navigate({ to: "/sas" });
+  }
+
+  function grandir() {
+    const el = champ.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 150)}px`;
+  }
+
   return (
-    <AppShell>
-      <p className="mb-3 text-sm font-medium uppercase tracking-[0.18em] text-primary">{orgName}</p>
-      <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">
-        {first ? `Bonjour ${first}, ` : ""}que voulez-vous faire ?
-      </h1>
-      <ul className="mt-10 grid gap-6 sm:grid-cols-2">
-        {SPACES.map(({ to, title, text, Icon }) => (
-          <li key={to}>
-            <Link
-              to={to}
-              className="group flex h-full flex-col rounded-lg border border-border bg-card p-6 transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Icon aria-hidden className="size-8 text-primary" />
-              <span className="mt-4 font-display text-2xl font-semibold group-hover:text-primary">{title}</span>
-              <span className="mt-2 text-sm text-muted-foreground">{text}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </AppShell>
+    <div className="jm">
+      <div className="jm-stage">
+        <div className="jm-gridlines" aria-hidden="true" />
+
+        <p className="jm-mark">
+          <b>Jean Michel</b>
+          <i aria-hidden="true" />
+          assistant documentaire
+        </p>
+
+        <main className="jm-home">
+          <h1 className="jm-sr">Bonjour {prenom}.</h1>
+
+          <Enseigne texte="Bonjour" />
+
+          <p className="jm-hello">{prenom}.</p>
+
+          <p className="jm-sub">Que voulez-vous faire ?</p>
+
+          <form className="jm-composer" onSubmit={envoyer} autoComplete="off">
+            <label className="jm-composer__label" htmlFor="demande">
+              Votre demande
+            </label>
+            <div className="jm-line-row">
+              <textarea
+                id="demande"
+                ref={champ}
+                rows={1}
+                value={demande}
+                placeholder="Posez une question, ou déposez un fichier…"
+                onChange={(e) => setDemande(e.target.value)}
+                onInput={grandir}
+              />
+              <button
+                type="button"
+                className="jm-icon-btn"
+                aria-label="Déposer un fichier"
+                onClick={() => void navigate({ to: "/sas" })}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 18 18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12.5 5.5 6.8 11.2a2.3 2.3 0 0 0 3.3 3.3l5.4-5.4a3.9 3.9 0 0 0-5.5-5.5L4.4 9.2" />
+                </svg>
+              </button>
+              <button type="submit" className="jm-send" disabled={!demande.trim()}>
+                <span className="jm-sr">Envoyer</span>
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <path
+                    d="M9 14V4m0 0-4 4m4-4 4 4"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          </form>
+
+          <div className="jm-chips" role="group" aria-label="Exemples de demande">
+            {EXEMPLES.map((exemple) => (
+              <button
+                key={exemple.type}
+                type="button"
+                className="jm-chip"
+                onClick={() => void navigate({ to: "/sas", search: { type: exemple.type } })}
+              >
+                {exemple.label}
+              </button>
+            ))}
+          </div>
+
+          <button type="button" className="jm-enter" onClick={() => void navigate({ to: "/sas" })}>
+            Entrer sans l'assistant <span aria-hidden="true">→</span>
+          </button>
+
+          <p className="jm-foot">
+            Vos noms sont masqués avant toute lecture. Rien ne quitte cet ordinateur.
+          </p>
+        </main>
+
+        <aside className="jm-specs" aria-hidden="true">
+          <p>
+            <b>09</b> dossiers, du type détecté
+          </p>
+          <p>
+            <b>120 s</b> de relecture visée
+          </p>
+          <p>
+            <b>00</b> octet envoyé au réseau
+          </p>
+        </aside>
+
+        <Visite />
+      </div>
+    </div>
   );
 }

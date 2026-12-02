@@ -34,7 +34,14 @@ export type Kind = (typeof KINDS)[number];
 // rattaché à la personne tout en étant restauré à l'identique.
 export type Entry = { label: string; kind: Kind; value: string; variants: string[]; surname?: string };
 export type Table = { version: 1; entries: Entry[] };
-export type Replacement = { label: string; kind: Kind; original: string };
+export type Replacement = {
+  label: string;
+  kind: Kind;
+  original: string;
+  // Position dans le texte d'origine : sert à retrouver l'extrait qui prouve la décision.
+  start: number;
+  end: number;
+};
 
 export type PseudonymizeOptions = {
   // Termes ajoutés à la main lors de la relecture (personne ou entreprise oubliée).
@@ -462,7 +469,7 @@ export function pseudonymize(text: string, table: Table, options: PseudonymizeOp
     }
     out += text.slice(cursor, s.start) + `[${label}]`;
     cursor = s.end;
-    replacements.push({ label, kind: s.kind, original: s.value });
+    replacements.push({ label, kind: s.kind, original: s.value, start: s.start, end: s.end });
   }
   out += text.slice(cursor);
   return { text: out, replacements, leaks: findLeaks(out, table) };

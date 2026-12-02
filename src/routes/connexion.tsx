@@ -70,11 +70,16 @@ function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-background px-4 py-10 text-foreground">
-      <main className="w-full max-w-md">
-        <p className="font-display text-3xl font-semibold tracking-tight">Hackathon Oreegami</p>
-        <p className="text-sm text-muted-foreground">{orgName}</p>
-        <div className="mt-8 rounded-lg border border-border bg-card p-6 shadow-[var(--shadow-soft)]">
+    <div className="jm-seuil">
+      <main className="jm-seuil__carte jm-auth">
+        <p className="jm-seuil__marque">
+          <span aria-hidden="true">✦</span> Jean Michel
+        </p>
+        <h1 className="jm-seuil__titre">Bonjour.</h1>
+        <p className="jm-seuil__sous">
+          {orgName} · cette application travaille sur cet ordinateur
+        </p>
+        <div className="jm-seuil__boite">
           {needsCode ? (
             <CodeForm
               onDone={finish}

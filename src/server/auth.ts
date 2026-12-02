@@ -122,7 +122,14 @@ async function createAuth() {
         },
       }),
     ],
-    advanced: { database: { generateId: () => crypto.randomUUID() } },
+    advanced: {
+      database: { generateId: () => crypto.randomUUID() },
+      // Dans la coque de bureau, toutes les requêtes viennent de la boucle locale : aucune adresse
+      // client ne peut être déduite, et Better Auth retomberait sur un seau partagé unique pour
+      // `/connexion` — trois essais ratés y bloqueraient l'unique utilisatrice. Sur une appli
+      // mono-utilisateur non exposée au réseau, on renonce à ce compteur plutôt que de le fausser.
+      ...(process.env["JM_BUREAU"] === "1" ? { ipAddress: { disableIpTracking: true } } : {}),
+    },
   });
 }
 

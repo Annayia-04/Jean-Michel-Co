@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Coque seule. L'interface est servie par le serveur local ; aucun IPC Tauri n'est exposé au front.",
+  "windows": ["principale"],
+  "permissions": ["core:default"]
+}

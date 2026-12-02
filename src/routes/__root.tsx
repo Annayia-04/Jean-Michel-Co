@@ -12,6 +12,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import jmCss from "../jm.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "../components/ui/sonner";
 import { getAppContext } from "../functions/auth";
@@ -107,12 +108,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap",
+        href: jmCss,
       },
+      // ENF-06 : aucune police chargée depuis le réseau. Les familles de la maquette sont servies
+      // depuis public/fonts (JM Sans, JM Serif) et la monospace est celle du système, comme dans la
+      // maquette. La feuille distante qui tirait Instrument Sans / Newsreader / JetBrains Mono est
+      // retirée : JetBrains Mono décalait de 2 px la largeur de tous les libellés techniques.
       { rel: "icon", href: "/favicon-32.png", type: "image/png", sizes: "32x32" },
       { rel: "icon", href: "/favicon.ico", sizes: "any" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },

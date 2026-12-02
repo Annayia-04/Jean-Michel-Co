@@ -10,11 +10,15 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AnonymiserRouteImport } from './routes/anonymiser'
+import { Route as BrouillonRouteImport } from './routes/brouillon'
 import { Route as ConnexionRouteImport } from './routes/connexion'
 import { Route as ContratsRouteImport } from './routes/contrats'
 import { Route as CorbeilleRouteImport } from './routes/corbeille'
+import { Route as CreerRouteImport } from './routes/creer'
 import { Route as DevisRouteImport } from './routes/devis'
 import { Route as DocumentsRouteImport } from './routes/documents'
+import { Route as DossiersRouteImport } from './routes/dossiers'
 import { Route as HistoriqueRouteImport } from './routes/historique'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as MonCompteRouteImport } from './routes/mon-compte'
@@ -30,12 +34,23 @@ import { Route as RelectureIdRouteImport } from './routes/relecture.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCvIdRouteImport } from './routes/api/cv/$id'
 import { Route as ApiExportHistoriqueRouteImport } from './routes/api/export/historique'
+import { Route as ApiIaModeleRouteImport } from './routes/api/ia/modele'
 import { Route as ApiSasDocumentIdRouteImport } from './routes/api/sas-document/$id'
 import { Route as ApiExportCampagneIdRouteImport } from './routes/api/export/campagne.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnonymiserRoute = AnonymiserRouteImport.update({
+  id: '/anonymiser',
+  path: '/anonymiser',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BrouillonRoute = BrouillonRouteImport.update({
+  id: '/brouillon',
+  path: '/brouillon',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnexionRoute = ConnexionRouteImport.update({
@@ -53,6 +68,11 @@ const CorbeilleRoute = CorbeilleRouteImport.update({
   path: '/corbeille',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CreerRoute = CreerRouteImport.update({
+  id: '/creer',
+  path: '/creer',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DevisRoute = DevisRouteImport.update({
   id: '/devis',
   path: '/devis',
@@ -61,6 +81,11 @@ const DevisRoute = DevisRouteImport.update({
 const DocumentsRoute = DocumentsRouteImport.update({
   id: '/documents',
   path: '/documents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DossiersRoute = DossiersRouteImport.update({
+  id: '/dossiers',
+  path: '/dossiers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoriqueRoute = HistoriqueRouteImport.update({
@@ -138,6 +163,11 @@ const ApiExportHistoriqueRoute = ApiExportHistoriqueRouteImport.update({
   path: '/api/export/historique',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiIaModeleRoute = ApiIaModeleRouteImport.update({
+  id: '/api/ia/modele',
+  path: '/api/ia/modele',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSasDocumentIdRoute = ApiSasDocumentIdRouteImport.update({
   id: '/api/sas-document/$id',
   path: '/api/sas-document/$id',
@@ -151,11 +181,15 @@ const ApiExportCampagneIdRoute = ApiExportCampagneIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/anonymiser': typeof AnonymiserRoute
+  '/brouillon': typeof BrouillonRoute
   '/connexion': typeof ConnexionRoute
   '/contrats': typeof ContratsRoute
   '/corbeille': typeof CorbeilleRoute
+  '/creer': typeof CreerRoute
   '/devis': typeof DevisRoute
   '/documents': typeof DocumentsRoute
+  '/dossiers': typeof DossiersRoute
   '/historique': typeof HistoriqueRoute
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
@@ -171,16 +205,21 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cv/$id': typeof ApiCvIdRoute
   '/api/export/historique': typeof ApiExportHistoriqueRoute
+  '/api/ia/modele': typeof ApiIaModeleRoute
   '/api/sas-document/$id': typeof ApiSasDocumentIdRoute
   '/api/export/campagne/$id': typeof ApiExportCampagneIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/anonymiser': typeof AnonymiserRoute
+  '/brouillon': typeof BrouillonRoute
   '/connexion': typeof ConnexionRoute
   '/contrats': typeof ContratsRoute
   '/corbeille': typeof CorbeilleRoute
+  '/creer': typeof CreerRoute
   '/devis': typeof DevisRoute
   '/documents': typeof DocumentsRoute
+  '/dossiers': typeof DossiersRoute
   '/historique': typeof HistoriqueRoute
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
@@ -196,17 +235,22 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cv/$id': typeof ApiCvIdRoute
   '/api/export/historique': typeof ApiExportHistoriqueRoute
+  '/api/ia/modele': typeof ApiIaModeleRoute
   '/api/sas-document/$id': typeof ApiSasDocumentIdRoute
   '/api/export/campagne/$id': typeof ApiExportCampagneIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/anonymiser': typeof AnonymiserRoute
+  '/brouillon': typeof BrouillonRoute
   '/connexion': typeof ConnexionRoute
   '/contrats': typeof ContratsRoute
   '/corbeille': typeof CorbeilleRoute
+  '/creer': typeof CreerRoute
   '/devis': typeof DevisRoute
   '/documents': typeof DocumentsRoute
+  '/dossiers': typeof DossiersRoute
   '/historique': typeof HistoriqueRoute
   '/import': typeof ImportRoute
   '/mon-compte': typeof MonCompteRoute
@@ -222,6 +266,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cv/$id': typeof ApiCvIdRoute
   '/api/export/historique': typeof ApiExportHistoriqueRoute
+  '/api/ia/modele': typeof ApiIaModeleRoute
   '/api/sas-document/$id': typeof ApiSasDocumentIdRoute
   '/api/export/campagne/$id': typeof ApiExportCampagneIdRoute
 }
@@ -229,11 +274,15 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/anonymiser'
+    | '/brouillon'
     | '/connexion'
     | '/contrats'
     | '/corbeille'
+    | '/creer'
     | '/devis'
     | '/documents'
+    | '/dossiers'
     | '/historique'
     | '/import'
     | '/mon-compte'
@@ -249,16 +298,21 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cv/$id'
     | '/api/export/historique'
+    | '/api/ia/modele'
     | '/api/sas-document/$id'
     | '/api/export/campagne/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/anonymiser'
+    | '/brouillon'
     | '/connexion'
     | '/contrats'
     | '/corbeille'
+    | '/creer'
     | '/devis'
     | '/documents'
+    | '/dossiers'
     | '/historique'
     | '/import'
     | '/mon-compte'
@@ -274,16 +328,21 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cv/$id'
     | '/api/export/historique'
+    | '/api/ia/modele'
     | '/api/sas-document/$id'
     | '/api/export/campagne/$id'
   id:
     | '__root__'
     | '/'
+    | '/anonymiser'
+    | '/brouillon'
     | '/connexion'
     | '/contrats'
     | '/corbeille'
+    | '/creer'
     | '/devis'
     | '/documents'
+    | '/dossiers'
     | '/historique'
     | '/import'
     | '/mon-compte'
@@ -299,17 +358,22 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cv/$id'
     | '/api/export/historique'
+    | '/api/ia/modele'
     | '/api/sas-document/$id'
     | '/api/export/campagne/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AnonymiserRoute: typeof AnonymiserRoute
+  BrouillonRoute: typeof BrouillonRoute
   ConnexionRoute: typeof ConnexionRoute
   ContratsRoute: typeof ContratsRoute
   CorbeilleRoute: typeof CorbeilleRoute
+  CreerRoute: typeof CreerRoute
   DevisRoute: typeof DevisRoute
   DocumentsRoute: typeof DocumentsRoute
+  DossiersRoute: typeof DossiersRoute
   HistoriqueRoute: typeof HistoriqueRoute
   ImportRoute: typeof ImportRoute
   MonCompteRoute: typeof MonCompteRoute
@@ -325,6 +389,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCvIdRoute: typeof ApiCvIdRoute
   ApiExportHistoriqueRoute: typeof ApiExportHistoriqueRoute
+  ApiIaModeleRoute: typeof ApiIaModeleRoute
   ApiSasDocumentIdRoute: typeof ApiSasDocumentIdRoute
   ApiExportCampagneIdRoute: typeof ApiExportCampagneIdRoute
 }
@@ -336,6 +401,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/anonymiser': {
+      id: '/anonymiser'
+      path: '/anonymiser'
+      fullPath: '/anonymiser'
+      preLoaderRoute: typeof AnonymiserRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/brouillon': {
+      id: '/brouillon'
+      path: '/brouillon'
+      fullPath: '/brouillon'
+      preLoaderRoute: typeof BrouillonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connexion': {
@@ -359,6 +438,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CorbeilleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/creer': {
+      id: '/creer'
+      path: '/creer'
+      fullPath: '/creer'
+      preLoaderRoute: typeof CreerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/devis': {
       id: '/devis'
       path: '/devis'
@@ -371,6 +457,13 @@ declare module '@tanstack/react-router' {
       path: '/documents'
       fullPath: '/documents'
       preLoaderRoute: typeof DocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dossiers': {
+      id: '/dossiers'
+      path: '/dossiers'
+      fullPath: '/dossiers'
+      preLoaderRoute: typeof DossiersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/historique': {
@@ -478,6 +571,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiExportHistoriqueRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/ia/modele': {
+      id: '/api/ia/modele'
+      path: '/api/ia/modele'
+      fullPath: '/api/ia/modele'
+      preLoaderRoute: typeof ApiIaModeleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/sas-document/$id': {
       id: '/api/sas-document/$id'
       path: '/api/sas-document/$id'
@@ -497,11 +597,15 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AnonymiserRoute: AnonymiserRoute,
+  BrouillonRoute: BrouillonRoute,
   ConnexionRoute: ConnexionRoute,
   ContratsRoute: ContratsRoute,
   CorbeilleRoute: CorbeilleRoute,
+  CreerRoute: CreerRoute,
   DevisRoute: DevisRoute,
   DocumentsRoute: DocumentsRoute,
+  DossiersRoute: DossiersRoute,
   HistoriqueRoute: HistoriqueRoute,
   ImportRoute: ImportRoute,
   MonCompteRoute: MonCompteRoute,
@@ -517,6 +621,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCvIdRoute: ApiCvIdRoute,
   ApiExportHistoriqueRoute: ApiExportHistoriqueRoute,
+  ApiIaModeleRoute: ApiIaModeleRoute,
   ApiSasDocumentIdRoute: ApiSasDocumentIdRoute,
   ApiExportCampagneIdRoute: ApiExportCampagneIdRoute,
 }

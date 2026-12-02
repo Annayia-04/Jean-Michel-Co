@@ -1,0 +1,187 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
+import { open, rename, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import yauzl from "yauzl";
+import { dataDir } from "./data-dir";
+
+// Moteur d'inférence local, géré par l'application.
+//
+// Pourquoi ce module existe : le poste d'un utilisateur final ne doit avoir **rien** à installer
+// (ni Node, ni Ollama). Le mode « local » parlait jusqu'ici à un Ollama supposé déjà lancé sur
+// 127.0.0.1:11434 — vrai sur une machine de développeur, faux partout ailleurs. Ici, l'application
+// récupère elle-même le binaire, le range dans son dossier de données, le démarre et le surveille.
+//
+// Le téléchargement est repris par tranche (HTTP Range) : un réseau qui lâche au bout d'1 Go ne
+// fait pas repartir de zéro.
+
+const URL_MOTEUR = "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip";
+const PORT_MOTEUR = 11434;
+
+export type Progression = (etape: string, avance: number, total: number, texte?: string) => void;
+
+function dossierMoteur() {
+  return join(dataDir(), "moteur");
+}
+
+export function cheminMoteur() {
+  return join(dossierMoteur(), "ollama.exe");
+}
+
+export function moteurInstalle() {
+  return existsSync(cheminMoteur());
+}
+
+/** Taille du fichier déjà téléchargé, ou 0 : c'est le point de reprise. */
+async function dejaTelecharge(fichier: string) {
+  try {
+    return statSync(fichier).size;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Télécharge le zip du moteur, en reprenant là où l'on s'était arrêté.
+ * `onProgress` reçoit des octets, pas des pourcentages : l'appelant décide comment l'afficher.
+ */
+export async function telechargerMoteur(onProgress: Progression) {
+  const dossier = dossierMoteur();
+  mkdirSync(dossier, { recursive: true });
+  const zip = join(dossier, "ollama.zip");
+  const partiel = `${zip}.partiel`;
+
+  let recu = await dejaTelecharge(partiel);
+  const entetes: Record<string, string> = { "user-agent": "jean-michel" };
+  if (recu > 0) entetes["range"] = `bytes=${recu}-`;
+
+  const reponse = await fetch(URL_MOTEUR, { headers: entetes, redirect: "follow" });
+  if (!reponse.ok || !reponse.body) {
+    throw new Error(
+      `Téléchargement impossible (${reponse.status}). Vérifiez la connexion, puis réessayez : la reprise repartira de ${Math.round(recu / 1024 / 1024)} Mo.`,
+    );
+  }
+  // 206 = reprise acceptée ; 200 = le serveur renvoie tout, on repart de zéro.
+  if (reponse.status === 200 && recu > 0) recu = 0;
+
+  const longueur = Number(reponse.headers.get("content-length") ?? 0) + recu;
+  const total = longueur || Number(reponse.headers.get("x-total-size") ?? 0);
+
+  const sortie = createWriteStream(partiel, { flags: recu > 0 ? "a" : "w" });
+  let ecrit = recu;
+  const corps = Readable.fromWeb(reponse.body as Parameters<typeof Readable.fromWeb>[0]);
+  await new Promise<void>((resoudre, rejeter) => {
+    corps.on("data", (morceau: Buffer) => {
+      ecrit += morceau.length;
+      onProgress("moteur", ecrit, total, "Téléchargement du moteur local");
+    });
+    corps.on("error", rejeter);
+    sortie.on("error", rejeter);
+    sortie.on("finish", () => resoudre());
+    corps.pipe(sortie);
+  });
+
+  if (total > 0 && ecrit < total) {
+    throw new Error("Téléchargement interrompu. Relancez : il reprendra où il s'est arrêté.");
+  }
+  await rename(partiel, zip);
+  return zip;
+}
+
+/** Décompresse le zip du moteur, en conservant l'arborescence (les DLL CUDA sont dans des sous-dossiers). */
+export async function dezipperMoteur(zip: string, onProgress?: Progression) {
+  const dossier = dossierMoteur();
+  const entrees: { nom: string; compresse: number; decompresse: number }[] = [];
+
+  await new Promise<void>((resoudre, rejeter) => {
+    yauzl.open(zip, { lazyEntries: true }, (erreur, archive) => {
+      if (erreur || !archive) return rejeter(erreur ?? new Error("Archive illisible."));
+      archive.on("error", rejeter);
+      archive.on("end", () => resoudre());
+      archive.on("entry", (entree: yauzl.Entry) => {
+        if (/\/$/.test(entree.fileName)) {
+          mkdirSync(join(dossier, entree.fileName), { recursive: true });
+          return archive.readEntry();
+        }
+        entrees.push({ nom: entree.fileName, compresse: entree.compressedSize, decompresse: entree.uncompressedSize });
+        archive.openReadStream(entree, (err, flux) => {
+          if (err || !flux) return rejeter(err ?? new Error(`Lecture impossible : ${entree.fileName}`));
+          const cible = join(dossier, entree.fileName);
+          mkdirSync(join(cible, ".."), { recursive: true });
+          const sortie = createWriteStream(cible);
+          flux.on("error", rejeter);
+          sortie.on("error", rejeter);
+          sortie.on("finish", () => {
+            onProgress?.("dezip", entrees.reduce((n, e) => n + e.decompresse, 0), 0, "Installation du moteur local");
+            archive.readEntry();
+          });
+          flux.pipe(sortie);
+        });
+      });
+      archive.readEntry();
+    });
+  });
+
+  await unlink(zip).catch(() => undefined);
+}
+
+/** Le moteur répond-il déjà sur son port ? */
+export async function moteurRepond() {
+  try {
+    const r = await fetch(`http://127.0.0.1:${PORT_MOTEUR}/api/tags`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+let processus: ChildProcess | null = null;
+
+/** Démarre le moteur s'il ne tourne pas déjà, et attend qu'il réponde. */
+export async function demarrerMoteur(attenteMs = 30000) {
+  if (await moteurRepond()) return;
+  if (!moteurInstalle()) throw new Error("Le moteur local n'est pas encore installé.");
+
+  processus = spawn(cheminMoteur(), ["serve"], {
+    cwd: dossierMoteur(),
+    env: { ...process.env, OLLAMA_HOST: `127.0.0.1:${PORT_MOTEUR}` },
+    stdio: "ignore",
+    windowsHide: true,
+    detached: false,
+  });
+  // Si le processus meurt, on oublie la référence : le prochain appel retentera un démarrage.
+  processus.on("exit", () => {
+    processus = null;
+  });
+
+  const limite = Date.now() + attenteMs;
+  while (Date.now() < limite) {
+    if (await moteurRepond()) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error("Le moteur local n'a pas répondu au démarrage.");
+}
+
+/** Arrête le moteur (appelé à la fermeture de l'application). */
+export function arreterMoteur() {
+  if (processus && !processus.killed) {
+    processus.kill();
+    processus = null;
+  }
+}
+
+/** Écrit un fichier de verrou pour qu'un second lancement n'installe pas deux fois. */
+export async function verrouInstallation() {
+  const verrou = join(dossierMoteur(), "installation.lock");
+  mkdirSync(dossierMoteur(), { recursive: true });
+  try {
+    const f = await open(verrou, "wx");
+    await f.close();
+    return verrou;
+  } catch {
+    return null;
+  }
+}
