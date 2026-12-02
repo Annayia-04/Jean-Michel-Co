@@ -1,0 +1,1 @@
+ALTER TABLE "assistant_messages" ADD COLUMN "document_ids" jsonb DEFAULT '[]'::jsonb NOT NULL;

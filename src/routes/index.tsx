@@ -1,7 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Enseigne } from "@/components/jm/Enseigne";
 import { Visite } from "@/components/jm/Visite";
+import { confierFichiers } from "@/lib/fichiers-en-attente";
+import { SAS_ACCEPT } from "@/lib/sas";
 
 // Accueil « seuil », reprise exacte de docs/02-ux-ui/prototypes/jean-michel.html :
 // enseigne, nom, filet de section, champ, trois exemples, sortie sans l'assistant, mention.
@@ -27,25 +30,52 @@ const EXEMPLES = [
   { label: "Analyser un devis", type: "devis" },
 ] as const;
 
+// Comme dans l'assistant : 10 documents au plus par demande.
+const MAX_FICHIERS = 10;
+
 function Accueil() {
   const { user } = Route.useRouteContext();
   const navigate = useNavigate();
   const [demande, setDemande] = useState("");
   const champ = useRef<HTMLTextAreaElement>(null);
+  const choix = useRef<HTMLInputElement>(null);
+  // Fichiers posés sur l'accueil : relus et masqués par l'assistant avant de rejoindre la demande.
+  const [fichiers, setFichiers] = useState<File[]>([]);
+  const [survol, setSurvol] = useState(false);
   const prenom = user?.name?.split(" ")[0] ?? "vous";
 
-  // La demande libre est reprise par l'étape « Demander » du parcours : on la dépose en mémoire
-  // de session seulement, jamais sur le disque (le texte d'origine ne s'écrit pas).
+  // La demande libre est confiée à l'assistant, qui la masque et la montre avant tout envoi : on la
+  // dépose en mémoire de session seulement, jamais sur le disque (le texte d'origine ne s'écrit pas).
   function envoyer(event: FormEvent) {
     event.preventDefault();
     const texte = demande.trim();
-    if (!texte) return;
-    try {
-      sessionStorage.setItem("jm:demande", texte);
-    } catch {
-      // Stockage indisponible (navigation privée) : la demande n'est simplement pas reprise.
+    if (!texte && !fichiers.length) return;
+    if (texte) {
+      try {
+        sessionStorage.setItem("jm:demande", texte);
+      } catch {
+        // Stockage indisponible (navigation privée) : la demande n'est simplement pas reprise.
+      }
     }
-    void navigate({ to: "/sas" });
+    // Les fichiers passent en mémoire seulement ; l'assistant ouvre leur relecture sans changer de page.
+    if (fichiers.length) confierFichiers(fichiers);
+    void navigate({ to: "/assistant" });
+  }
+
+  function ajouter(list: FileList | null | undefined) {
+    const nouveaux = Array.from(list ?? []);
+    if (!nouveaux.length) return;
+    setFichiers((actuels) => {
+      const place = MAX_FICHIERS - actuels.length;
+      if (nouveaux.length > place) {
+        toast.error(
+          place > 0
+            ? `${MAX_FICHIERS} documents au plus : seuls les ${place} premiers sont ajoutés.`
+            : `${MAX_FICHIERS} documents au plus.`,
+        );
+      }
+      return [...actuels, ...nouveaux.slice(0, Math.max(place, 0))];
+    });
   }
 
   function grandir() {
@@ -75,7 +105,26 @@ function Accueil() {
 
           <p className="jm-sub">Que voulez-vous faire ?</p>
 
-          <form className="jm-composer" onSubmit={envoyer} autoComplete="off">
+          <form
+            className="jm-composer"
+            data-survol={survol || undefined}
+            onSubmit={envoyer}
+            autoComplete="off"
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              setSurvol(true);
+            }}
+            onDragLeave={(e) => {
+              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+              setSurvol(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setSurvol(false);
+              ajouter(e.dataTransfer.files);
+            }}
+          >
             <label className="jm-composer__label" htmlFor="demande">
               Votre demande
             </label>
@@ -92,8 +141,10 @@ function Accueil() {
               <button
                 type="button"
                 className="jm-icon-btn"
-                aria-label="Déposer un fichier"
-                onClick={() => void navigate({ to: "/sas" })}
+                aria-label="Joindre des fichiers"
+                title={`Joindre des fichiers (${MAX_FICHIERS} au plus)`}
+                disabled={fichiers.length >= MAX_FICHIERS}
+                onClick={() => choix.current?.click()}
               >
                 <svg
                   width="18"
@@ -109,7 +160,24 @@ function Accueil() {
                   <path d="M12.5 5.5 6.8 11.2a2.3 2.3 0 0 0 3.3 3.3l5.4-5.4a3.9 3.9 0 0 0-5.5-5.5L4.4 9.2" />
                 </svg>
               </button>
-              <button type="submit" className="jm-send" disabled={!demande.trim()}>
+              <input
+                ref={choix}
+                type="file"
+                multiple
+                accept={SAS_ACCEPT}
+                className="jm-sr"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(e) => {
+                  ajouter(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="submit"
+                className="jm-send"
+                disabled={!demande.trim() && !fichiers.length}
+              >
                 <span className="jm-sr">Envoyer</span>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
                   <path
@@ -122,6 +190,22 @@ function Accueil() {
                 </svg>
               </button>
             </div>
+            {fichiers.length ? (
+              <ul className="jm-fichiers" aria-label="Fichiers joints à la demande">
+                {fichiers.map((f, i) => (
+                  <li key={`${f.name}-${i}`}>
+                    <span>📎 {f.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Retirer ${f.name}`}
+                      onClick={() => setFichiers((all) => all.filter((_, j) => j !== i))}
+                    >
+                      ✕
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </form>
 
           <div className="jm-chips" role="group" aria-label="Exemples de demande">

@@ -332,6 +332,9 @@ function OrganisationSection({ settings }: { settings: PublicSettings }) {
 function IaSection({ settings }: { settings: PublicSettings }) {
   const refresh = useRefresh();
   const [provider, setProvider] = useState<AiProvider>(settings.ia.provider);
+  const [assistantProvider, setAssistantProvider] = useState<AiProvider>(
+    settings.ia.assistantProvider,
+  );
   const [model, setModel] = useState(settings.ia.model);
   const [apiKey, setApiKey] = useState("");
   const [ollamaUrl, setOllamaUrl] = useState(settings.ia.ollamaUrl);
@@ -341,6 +344,7 @@ function IaSection({ settings }: { settings: PublicSettings }) {
   // Le test porte sur les réglages enregistrés : on le propose une fois les changements enregistrés.
   const unsaved =
     provider !== settings.ia.provider ||
+    assistantProvider !== settings.ia.assistantProvider ||
     model !== settings.ia.model ||
     ollamaUrl !== settings.ia.ollamaUrl ||
     ollamaModel !== settings.ia.ollamaModel ||
@@ -413,6 +417,7 @@ function IaSection({ settings }: { settings: PublicSettings }) {
       await saveIa({
         data: {
           provider,
+          assistantProvider,
           model,
           ollamaUrl,
           ollamaModel,
@@ -480,8 +485,35 @@ function IaSection({ settings }: { settings: PublicSettings }) {
             </label>
           ))}
         </fieldset>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">IA de l'assistant Jean Michel</legend>
+          <p className="text-xs text-muted-foreground">
+            Réglée à part : l'assistant enchaîne plusieurs étapes, ce qui est long en local. Dans les
+            deux cas, seuls des textes pseudonymisés et validés lui sont confiés.
+          </p>
+          {(
+            [
+              { value: "openai", label: "OpenAI (clé API ci-dessous)" },
+              { value: "ollama", label: "Mistral en local (Ollama)" },
+            ] as const
+          ).map((option) => (
+            <label
+              key={option.value}
+              className="flex cursor-pointer items-center gap-3 rounded-md border p-3 has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+            >
+              <input
+                type="radio"
+                name="assistant-provider"
+                value={option.value}
+                checked={assistantProvider === option.value}
+                onChange={() => setAssistantProvider(option.value)}
+              />
+              <span className="text-sm font-medium">{option.label}</span>
+            </label>
+          ))}
+        </fieldset>
 
-        {provider === "ollama" && (
+        {(provider === "ollama" || assistantProvider === "ollama") && (
           <div className="space-y-4 rounded-md border border-dashed p-4">
             <div className="space-y-2">
               <label htmlFor="ollama-model" className="block text-sm font-medium">
@@ -522,7 +554,7 @@ function IaSection({ settings }: { settings: PublicSettings }) {
         <p className="text-sm font-medium">
           Clé OpenAI{" "}
           <span className="font-normal text-muted-foreground">
-            {provider === "ollama"
+            {provider === "ollama" && assistantProvider === "ollama"
               ? "(facultative : seulement pour la consigne vocale, ou pour repasser sur OpenAI)"
               : ""}
           </span>
@@ -574,7 +606,7 @@ function IaSection({ settings }: { settings: PublicSettings }) {
           </Button>
         </div>
 
-        {provider === "ollama" && (
+        {(provider === "ollama" || assistantProvider === "ollama") && (
           <div className="space-y-2 rounded-md border border-dashed p-4">
             <div className="flex flex-wrap items-center gap-3">
               <Button

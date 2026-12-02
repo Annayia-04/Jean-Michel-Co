@@ -31,6 +31,7 @@ export type StoredSettings = {
   organisation: { name: string; aiContext: string };
   ia: {
     provider: AiProvider;
+    assistantProvider: AiProvider;
     model: string;
     apiKey: StoredSecret | null;
     ollamaUrl: string;
@@ -97,6 +98,9 @@ function parse(map: Record<string, Raw>): StoredSettings {
       // Sans réglage enregistré : OpenAI, comme avant l'arrivée du mode local.
       provider: aiProviders.includes(ia["provider"] as AiProvider)
         ? (ia["provider"] as AiProvider)
+        : "openai",
+      assistantProvider: aiProviders.includes(ia["assistantProvider"] as AiProvider)
+        ? (ia["assistantProvider"] as AiProvider)
         : "openai",
       model: str(ia["model"], process.env["OPENAI_MODEL"] || DEFAULT_MODEL),
       apiKey: secret(ia["apiKey"]),
@@ -208,6 +212,7 @@ export async function getPublicSettings(): Promise<PublicSettings> {
     organisation: s.organisation,
     ia: {
       provider: s.ia.provider,
+      assistantProvider: s.ia.assistantProvider,
       model: s.ia.model,
       apiKey: secretInfo(s.ia.apiKey, process.env["OPENAI_API_KEY"]),
       ollamaUrl: s.ia.ollamaUrl,
@@ -243,6 +248,7 @@ export async function getAiConfig() {
   const s = await getStoredSettings();
   return {
     provider: s.ia.provider,
+    assistantProvider: s.ia.assistantProvider,
     // Modèle réellement utilisé, pour les messages d'erreur.
     model: s.ia.provider === "ollama" ? s.ia.ollamaModel : s.ia.model,
     openai: {

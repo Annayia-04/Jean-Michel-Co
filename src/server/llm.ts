@@ -18,6 +18,8 @@ export type GenerateOptions = {
   // Délai et nouvelles tentatives côté OpenAI (le mode local a son propre délai, plus long).
   timeoutMs?: number;
   maxRetries?: number;
+  // Fournisseur imposé (l'assistant a son propre réglage) ; sinon celui des Paramètres.
+  provider?: "openai" | "ollama";
 };
 
 // Sur un ordinateur sans carte graphique, une longue réponse peut prendre plusieurs minutes.
@@ -31,7 +33,7 @@ export const NO_OPENAI_KEY =
 
 export async function generateText(options: GenerateOptions): Promise<string> {
   const config = await getAiConfig();
-  if (config.provider === "ollama") {
+  if ((options.provider ?? config.provider) === "ollama") {
     // Le moteur vit dans le dossier de données de l'application : on s'assure qu'il tourne avant
     // de lui parler, sinon le premier message d'un poste neuf échoue sans raison visible.
     await demarrerMoteur();
@@ -46,7 +48,7 @@ export async function generateJson<T>(
   options: GenerateOptions & { json: JsonFormat },
   parse: (value: unknown) => T,
 ): Promise<T> {
-  const { provider } = await getAiConfig();
+  const provider = options.provider ?? (await getAiConfig()).provider;
   const attempts = provider === "ollama" ? 2 : 1;
   let lastError: unknown;
   for (let i = 0; i < attempts; i++) {
