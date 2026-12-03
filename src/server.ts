@@ -2,6 +2,11 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { verifierEnvironnement } from "./server/garde-environnement";
+
+// Mode en ligne coupé (décision A3) : un environnement refusé arrête le serveur dès son chargement,
+// avec un message clair, plutôt que de laisser partir les données vers une base distante.
+verifierEnvironnement();
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;

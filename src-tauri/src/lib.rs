@@ -23,6 +23,46 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
+/// Variables du système transmises au serveur Node : ce dont Node, Windows et le moteur local
+/// (pilotes de carte graphique) ont besoin pour fonctionner, et rien de ce qui règle l'application.
+const VARIABLES_SYSTEME: &[&str] = &[
+    // Windows
+    "SystemRoot",
+    "SystemDrive",
+    "windir",
+    "ComSpec",
+    "PATH",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "USERNAME",
+    "USERDOMAIN",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "CommonProgramFiles",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+    "OS",
+    // macOS et Linux
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "TMPDIR",
+    "LANG",
+    "LC_ALL",
+    "TZ",
+    // Carte graphique (moteur local)
+    "CUDA_PATH",
+    "CUDA_VISIBLE_DEVICES",
+    "HIP_VISIBLE_DEVICES",
+];
+
 /// Le serveur Node : gardé ici pour pouvoir l'arrêter proprement.
 struct ServeurLocal(Mutex<Option<Child>>);
 
@@ -137,7 +177,17 @@ pub fn run() {
                 .into());
             }
 
-            let enfant = Command::new(binaire_node())
+            // Environnement vidé (décision A3) : une variable du poste (DATABASE_URL, VERCEL,
+            // OPENAI_API_KEY, TABLE_CORRESPONDANCE_PATH…) ne doit jamais changer le comportement
+            // du serveur. Seules les variables système de la liste blanche sont transmises.
+            let mut commande = Command::new(binaire_node());
+            commande.env_clear();
+            for nom in VARIABLES_SYSTEME {
+                if let Some(valeur) = std::env::var_os(nom) {
+                    commande.env(nom, valeur);
+                }
+            }
+            let enfant = commande
                 .arg(&serveur)
                 .env("NODE_ENV", "production")
                 // Signale au serveur qu'il tourne dans la coque : boucle locale, mono-utilisateur.
