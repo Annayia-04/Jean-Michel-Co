@@ -7,12 +7,13 @@ import {
   addStoredToCampaign,
   askAi,
   campaignBrief,
-  controlerEnvoiSas,
+  copyForClaude,
   forgetDocument,
   labelValues,
   listAnswers,
   listStoredDocuments,
   moveStoredDocument,
+  prepareAsk,
   previewDocument,
   receiveDocument,
   restoreAnswer,
@@ -23,7 +24,6 @@ import {
   validateDocument,
 } from "@/server/sas";
 import { SortieBloquee } from "@/server/controle-sortie";
-import { buildClaudeMessage } from "@/lib/sas";
 import { requireUser } from "./auth";
 import { docxBlob } from "@/lib/word-export";
 
@@ -84,36 +84,38 @@ export const sasForget = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const sasAsk = createServerFn({ method: "POST" })
+// Envoi à l'IA en deux temps (lot L2) : le navigateur ne transmet jamais le texte, seulement
+// l'identifiant du document validé et la demande ; l'envoi lui-même ne prend qu'un jeton
+// d'approbation, à usage unique, lié au texte, à la demande et à la destination.
+export const sasPrepareAsk = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(
     z.object({
-      labeledText: z.string().min(1).max(400_000),
+      documentId: z.string().uuid(),
       request: z.string().trim().min(3, "Écrivez votre demande.").max(4_000),
-      documentId: z.string().uuid().optional(),
       motsVerifies: motsVerifiesSchema,
     }),
   )
   .handler(({ data, context }) =>
-    siBloque(() => askAi(data.labeledText, data.request, data.documentId, context.user.id, data.motsVerifies)),
+    siBloque(() => prepareAsk(data.documentId, data.request, data.motsVerifies, context.user.id)),
   );
 
-// Copier-coller vers son propre Claude : même contrôle que l'envoi direct, avant toute copie.
+export const sasAsk = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ approvalId: z.string().uuid() }))
+  .handler(({ data, context }) => siBloque(() => askAi(data.approvalId, context.user.id)));
+
+// Copier-coller vers son propre Claude : texte relu sur le serveur, même contrôle que l'envoi direct.
 export const sasCopy = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(
     z.object({
-      labeledText: z.string().min(1).max(400_000),
+      documentId: z.string().uuid(),
       request: z.string().trim().min(3, "Écrivez votre demande avant de copier.").max(4_000),
       motsVerifies: motsVerifiesSchema,
     }),
   )
-  .handler(({ data }) =>
-    siBloque(async () => {
-      await controlerEnvoiSas(data.labeledText, data.request, data.motsVerifies);
-      return { message: buildClaudeMessage(data.request, data.labeledText) };
-    }),
-  );
+  .handler(({ data }) => siBloque(() => copyForClaude(data.documentId, data.request, data.motsVerifies)));
 
 export const sasStore = createServerFn({ method: "POST" })
   .middleware([requireUser])
