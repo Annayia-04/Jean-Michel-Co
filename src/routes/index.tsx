@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Enseigne } from "@/components/jm/Enseigne";
 import { Visite } from "@/components/jm/Visite";
 import { confierFichiers } from "@/lib/fichiers-en-attente";
-import { SAS_ACCEPT } from "@/lib/sas";
+import { SAS_ACCEPT, promesseDepot } from "@/lib/sas";
 
 // Accueil « seuil », reprise exacte de docs/02-ux-ui/prototypes/jean-michel.html :
 // enseigne, nom, filet de section, champ, trois exemples, sortie sans l'assistant, mention.
@@ -34,7 +34,7 @@ const EXEMPLES = [
 const MAX_FICHIERS = 10;
 
 function Accueil() {
-  const { user } = Route.useRouteContext();
+  const { user, iaLocale } = Route.useRouteContext();
   const navigate = useNavigate();
   const [demande, setDemande] = useState("");
   const champ = useRef<HTMLTextAreaElement>(null);
@@ -225,9 +225,7 @@ function Accueil() {
             Entrer sans l'assistant <span aria-hidden="true">→</span>
           </button>
 
-          <p className="jm-foot">
-            Vos noms sont masqués avant toute lecture. Rien ne quitte cet ordinateur.
-          </p>
+          <p className="jm-foot">{promesseDepot(iaLocale)}</p>
         </main>
 
         <aside className="jm-specs" aria-hidden="true">

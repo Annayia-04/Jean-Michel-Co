@@ -84,7 +84,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: async ({ location }) => {
-    const { user, orgName, require2fa, retentionMonths } = await getAppContext();
+    const { user, orgName, require2fa, retentionMonths, iaLocale } = await getAppContext();
     if (!user && !PUBLIC_PATHS.includes(location.pathname)) {
       throw redirect({ to: "/connexion", search: { redirect: location.href } });
     }
@@ -92,7 +92,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     if (user && require2fa && !user.twoFactorEnabled && location.pathname !== "/mon-compte") {
       throw redirect({ to: "/mon-compte" });
     }
-    return { user, orgName, require2fa, retentionMonths };
+    return { user, orgName, require2fa, retentionMonths, iaLocale };
   },
   head: () => ({
     meta: [

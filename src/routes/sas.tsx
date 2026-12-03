@@ -43,6 +43,7 @@ import {
   SAS_ACCEPT,
   SAS_FORMATS_LABEL,
   cvRequestFor,
+  promesseDepot,
   type DocType,
 } from "@/lib/sas";
 
@@ -154,7 +155,7 @@ function SasPage() {
   const [labelEdits, setLabelEdits] = useState<Record<string, string>>({});
   const [fields, setFields] = useState<Record<string, string>>({});
   const [docTitle, setDocTitle] = useState("");
-  const { orgName } = Route.useRouteContext();
+  const { orgName, iaLocale } = Route.useRouteContext();
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const [storedName, setStoredName] = useState<string | null>(null);
   // Document enregistré dans « Documents » (à la validation ou ouvert depuis l'explorateur).
@@ -625,9 +626,7 @@ function SasPage() {
             <p className="jm-drop__titre">
               {busy ? "Lecture et étiquetage… (un scan peut prendre quelques secondes par page)" : `Déposez jusqu'à ${MAX_LOT} documents : PDF, Word, scan ou photo`}
             </p>
-            <p className="jm-drop__sous">
-              Vos noms sont masqués, la lecture se fait ici. Rien ne part sur le réseau.
-            </p>
+            <p className="jm-drop__sous">{promesseDepot(iaLocale)}</p>
             <span className="jm-drop__bouton">Parcourir les fichiers</span>
             <p className="jm-drop__formats">
               {SAS_FORMATS_LABEL} · {MAX_FILE_MB} Mo max

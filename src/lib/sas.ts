@@ -220,6 +220,14 @@ export function guessDocType(fileName: string, text: string): DocType {
   return best && best.score >= MIN_SCORE ? best.type : "autre";
 }
 
+// Phrase sous les zones de dépôt et sur l'accueil : vraie quel que soit le fournisseur choisi.
+// Avec une IA externe, on ne promet plus que « rien ne part » (lot L5 de l'audit, E6).
+export function promesseDepot(iaLocale: boolean) {
+  return iaLocale
+    ? "Vos noms sont masqués, la lecture se fait ici. Rien ne quitte cet ordinateur."
+    : "Vos noms sont masqués, la lecture se fait ici. Seul le texte étiqueté, validé par vous, part vers l'IA choisie dans les Réglages.";
+}
+
 export const PROMPTS = [
   {
     id: "resume",
