@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 import { Coque } from "@/components/jm/Coque";
 import { sasLireDocument } from "@/functions/sas";
 import { DOC_TYPES, FOLDER_LABELS } from "@/lib/sas";
@@ -29,6 +30,17 @@ export const Route = createFileRoute("/document/$id")({
 
 function DocumentPage() {
   const piece = Route.useLoaderData();
+  const [ouverture, setOuverture] = useState<"libre" | "en_cours" | "erreur">("libre");
+
+  async function ouvrirOriginal() {
+    setOuverture("en_cours");
+    try {
+      const reponse = await fetch(`/api/sas-document/ouvrir/${piece.id}`);
+      setOuverture(reponse.ok || reponse.status === 204 ? "libre" : "erreur");
+    } catch {
+      setOuverture("erreur");
+    }
+  }
   const router = useRouter();
   const dossier = FOLDER_LABELS[piece.docType] ?? DOC_TYPES.autre;
   const date = new Date(piece.createdAt).toLocaleDateString("fr-FR", {
@@ -56,10 +68,11 @@ function DocumentPage() {
 
       <div className="jm-document__actions">
         {/* Pas de `target="_blank"` : WebView2 refuse d'ouvrir une seconde fenêtre, et le clic
-            restait sans effet. Cette route écrit une copie de travail et la confie à Windows. */}
-        <a href={`/api/sas-document/ouvrir/${piece.id}`} className="jm-btn">
-          Ouvrir le fichier d'origine
-        </a>
+            restait sans effet. La route écrit une copie de travail et la confie à Windows ; on
+            l'appelle sans quitter la page, pour que l'écran ne clignote pas. */}
+        <button type="button" className="jm-btn" onClick={() => void ouvrirOriginal()}>
+          {ouverture === "en_cours" ? "Ouverture…" : "Ouvrir le fichier d'origine"}
+        </button>
         <a href={`/api/sas-document/${piece.id}`} download className="jm-btn jm-btn--discret">
           Télécharger
         </a>
@@ -67,6 +80,12 @@ function DocumentPage() {
           Tous les documents
         </Link>
       </div>
+      {ouverture === "erreur" ? (
+        <p role="alert" className="jm-fiche__aide">
+          Le fichier n'a pas pu être ouvert — Windows n'a peut-être aucune application associée à
+          ce format. Utilisez « Télécharger », puis ouvrez-le depuis vos téléchargements.
+        </p>
+      ) : null}
 
       {piece.texte ? (
         <article className="jm-document__texte" aria-label={`Texte de ${piece.fileName}`}>
