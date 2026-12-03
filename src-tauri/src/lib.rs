@@ -63,6 +63,9 @@ const VARIABLES_SYSTEME: &[&str] = &[
     "HIP_VISIBLE_DEVICES",
 ];
 
+/// Garde le port marqueur ouvert tant que l'application vit.
+struct VerrouInstance(#[allow(dead_code)] std::net::TcpListener);
+
 /// Le serveur Node : gardé ici pour pouvoir l'arrêter proprement.
 struct ServeurLocal(Mutex<Option<Child>>);
 
@@ -148,11 +151,43 @@ fn ouvrir_assistant(app: &AppHandle) {
     }
 }
 
+/// Marqueur d'instance unique : un port fixe que seule la première instance peut prendre.
+///
+/// La base embarquée (PGlite) n'accepte qu'un écrivain : une deuxième instance ne peut pas
+/// ouvrir le fichier et meurt sur `os error 32`, avec un message de panique incompréhensible
+/// pour qui double-clique deux fois sur le raccourci. La première instance garde ce port tant
+/// qu'elle vit ; la seconde le trouve pris et prévient au lieu de planter.
+const PORT_MARQUEUR: u16 = 49_731;
+
+fn instance_deja_ouverte() -> Option<std::net::TcpListener> {
+    match std::net::TcpListener::bind(("127.0.0.1", PORT_MARQUEUR)) {
+        Ok(ecoute) => Some(ecoute), // écouté mais jamais lu : il sert seulement de verrou
+        Err(_) => None,
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut verrou = instance_deja_ouverte();
+    if verrou.is_none() {
+        prevenir_deja_ouvert();
+        return;
+    }
+
     tauri::Builder::default()
+        // Le micro pour la dictée. WebView2 demande l'autorisation à chaque enregistrement :
+        // sans cette réponse, `getUserMedia` est refusé et le bouton reste sans effet. On
+        // n'accorde que le micro — caméra, géolocalisation, notifications restent au défaut.
+        .on_permission_request(|_, demande| match demande {
+            tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
+            _ => tauri::webview::PermissionResponse::Default,
+        })
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
+            // Le verrou reste ouvert toute la vie du processus : on le confie à l'application.
+            if let Some(ecoute) = verrou.take() {
+                app.manage(VerrouInstance(ecoute));
+            }
             let port = port_libre();
 
             // Le serveur compilé et son dossier de données. `bundle.resources` copie `.output`
@@ -252,4 +287,33 @@ pub fn run() {
                 }
             }
         });
+}
+
+
+#[cfg(windows)]
+fn prevenir_deja_ouvert() {
+    use std::os::windows::ffi::OsStrExt;
+    let texte: Vec<u16> = std::ffi::OsStr::new("Jean Michel est déjà ouvert sur cet ordinateur.\0")
+        .encode_wide()
+        .collect();
+    let titre: Vec<u16> = std::ffi::OsStr::new("Jean Michel\0").encode_wide().collect();
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            texte.as_ptr(),
+            titre.as_ptr(),
+            0x0000_0040, // MB_ICONINFORMATION
+        );
+    }
+}
+
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(hwnd: *mut std::ffi::c_void, texte: *const u16, titre: *const u16, type_message: u32) -> i32;
+}
+
+#[cfg(not(windows))]
+fn prevenir_deja_ouvert() {
+    eprintln!("Jean Michel est déjà ouvert sur cet ordinateur.");
 }

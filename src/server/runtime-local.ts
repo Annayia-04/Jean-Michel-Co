@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { open, rename, unlink } from "node:fs/promises";
+import { totalmem } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import yauzl from "yauzl";
@@ -164,14 +165,60 @@ export async function moteurRepond() {
 
 let processus: ChildProcess | null = null;
 
+// Déchargement après inactivité : sans cela, le modèle reste en mémoire vidéo et le poste
+// s'essouffle au fil de la journée. Dix minutes, la même durée que `keep_alive` côté requête.
+const INACTIVITE_MS = 10 * 60 * 1000;
+let minuterieDecharge: NodeJS.Timeout | null = null;
+
+/** Appelé après chaque génération : repousse le déchargement. */
+export function noterActivite() {
+  if (minuterieDecharge) clearTimeout(minuterieDecharge);
+  minuterieDecharge = setTimeout(() => void dechargerModeles(), INACTIVITE_MS);
+  // Ne bloque pas l'arrêt du processus pour une simple minuterie.
+  minuterieDecharge.unref?.();
+}
+
+/** Demande au moteur de vider la mémoire vidéo : `keep_alive: 0` décharge les modèles. */
+export async function dechargerModeles() {
+  try {
+    const r = await fetch(`http://127.0.0.1:${PORT_MOTEUR}/api/ps`, { signal: AbortSignal.timeout(2000) });
+    const { models } = (await r.json()) as { models?: { name: string }[] };
+    for (const modele of models ?? []) {
+      await fetch(`http://127.0.0.1:${PORT_MOTEUR}/api/generate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: modele.name, keep_alive: 0 }),
+        signal: AbortSignal.timeout(4000),
+      }).catch(() => undefined);
+    }
+  } catch {
+    // Moteur arrêté : rien à décharger.
+  }
+}
+
+/** Mémoire totale de la machine, en Go : sert à choisir la quantification du cache KV. */
+function ramTotaleGo() {
+  return Math.round(totalmem() / 1024 ** 3);
+}
+
 /** Démarre le moteur s'il ne tourne pas déjà, et attend qu'il réponde. */
 export async function demarrerMoteur(attenteMs = 30000) {
   if (await moteurRepond()) return;
   if (!moteurInstalle()) throw new Error("Le moteur local n'est pas encore installé.");
 
+  enregistrerArret();
   processus = spawn(cheminMoteur(), ["serve"], {
     cwd: dossierMoteur(),
-    env: { ...process.env, OLLAMA_HOST: `127.0.0.1:${PORT_MOTEUR}` },
+    env: {
+      ...process.env,
+      OLLAMA_HOST: `127.0.0.1:${PORT_MOTEUR}`,
+      // Fenêtre d'attention optimisée : sans elle, Ollama refuse la quantification du cache KV.
+      OLLAMA_FLASH_ATTENTION: "1",
+      // Cache KV en fp8 par défaut : moitié moins de mémoire que le fp16, écart de qualité
+      // négligeable. Sur un poste sous 16 Go, le cache entier (int4) prend le relais : encore
+      // deux fois moins de mémoire, au prix d'un peu de finesse sur les longs contextes.
+      OLLAMA_KV_CACHE_TYPE: ramTotaleGo() < 16 ? "q4_0" : "q8_0",
+    },
     stdio: "ignore",
     windowsHide: true,
     detached: false,
@@ -187,6 +234,17 @@ export async function demarrerMoteur(attenteMs = 30000) {
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error("Le moteur local n'a pas répondu au démarrage.");
+}
+
+// Ceinture et bretelles : si le processus Node s'arrête sans passer par la coque (serveur de
+// développement, arrêt brutal), le moteur ne doit pas rester en vie avec le modèle en mémoire.
+let arretEnregistre = false;
+function enregistrerArret() {
+  if (arretEnregistre) return;
+  arretEnregistre = true;
+  process.once("exit", () => arreterMoteur());
+  process.once("SIGINT", () => arreterMoteur());
+  process.once("SIGTERM", () => arreterMoteur());
 }
 
 /** Arrête le moteur (appelé à la fermeture de l'application). */

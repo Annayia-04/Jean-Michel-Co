@@ -124,12 +124,19 @@ function keywordsFor(orgName: string, list: Criterion[], equivalences: string) {
 // Phrases qu'un modèle de transcription invente parfois sur un silence.
 const SILENCE_PHRASES = /amara\.org|sous-titr|merci d'avoir regardé|abonnez-vous/i;
 
-export async function transcribeAudio(audio: File, campaignId: string) {
+/**
+ * Transcrit un enregistrement.
+ *
+ * `campaignId` fournit le vocabulaire d'une campagne (critères, diplômes). Sans lui, la dictée
+ * s'adresse à l'assistant : on garde le vocabulaire de l'organisation, sans le réduire aux
+ * critères d'un poste — sinon « relis ce contrat » se retrouve transcrit avec des mots de CV.
+ */
+export async function transcribeAudio(audio: File, campaignId?: string) {
   const bytes = new Uint8Array(await audio.arrayBuffer());
   const format = sniffAudio(bytes);
   if (!format) throw new Error("Format d'enregistrement non reconnu.");
-  const [{ list }, settings, { apiKey }] = await Promise.all([
-    loadCampaign(campaignId),
+  const [campagne, settings, { apiKey }] = await Promise.all([
+    campaignId ? loadCampaign(campaignId) : Promise.resolve(null),
     getStoredSettings(),
     getOpenAiConfig(),
   ]);
@@ -137,8 +144,12 @@ export async function transcribeAudio(audio: File, campaignId: string) {
 
   const client = new OpenAI({ apiKey, timeout: 60_000, maxRetries: 1 });
   const file = await toFile(bytes, `consigne.${format}`, { type: AUDIO_TYPES[format] });
-  const keywords = keywordsFor(settings.organisation.name, list, settings.criteres.equivalences);
-  const context = `Une recruteuse de ${settings.organisation.name} (signalétique d'entreprise) dicte des consignes pour le pré-tri des CV d'une campagne : critères, diplômes, expérience, pondération.`;
+  const keywords = campaignId
+    ? keywordsFor(settings.organisation.name, campagne?.list ?? [], settings.criteres.equivalences)
+    : keywordsFor(settings.organisation.name, [], settings.criteres.equivalences);
+  const context = campaignId
+    ? `Une recruteuse de ${settings.organisation.name} (signalétique d'entreprise) dicte des consignes pour le pré-tri des CV d'une campagne : critères, diplômes, expérience, pondération.`
+    : `Une recruteuse de ${settings.organisation.name} (signalétique d'entreprise) dicte une demande à son assistant documentaire : relire un contrat, trier des CV, analyser un devis, rédiger un document.`;
   const known = globalForTranscription.__oreegamiTranscriptionModel;
   const models = known
     ? [known, ...TRANSCRIPTION_MODELS.filter((m) => m !== known)]

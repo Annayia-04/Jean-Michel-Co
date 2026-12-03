@@ -26,7 +26,10 @@ import {
   assistantRun,
 } from "@/functions/assistant";
 import { sasForget, sasListStored, sasReceive, sasStore } from "@/functions/sas";
+import { dicterDemande } from "@/functions/instructions";
+import { enregistrementVersWav } from "@/lib/audio-wav";
 import { useRelecture } from "@/hooks/use-relecture";
+import { dictationUnavailableReason, useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import { reprendreFichiers } from "@/lib/fichiers-en-attente";
 import { MAX_FILE_MB } from "@/lib/candidate-types";
 import { KIND_LABELS, KIND_ORDER, SAS_ACCEPT } from "@/lib/sas";
@@ -122,6 +125,37 @@ function Assistant() {
   const [attente, setAttente] = useState<File[]>([]);
   const [lot, setLot] = useState({ index: 0, total: 0 });
   const [lecture, setLecture] = useState<string | null>(null);
+  // Dictée : l'audio part chez OpenAI pour transcription (même chaîne que la consigne vocale).
+  const [dictee, setDictee] = useState<"idle" | "transcription" | "erreur">("idle");
+  const champDemande = useRef<HTMLTextAreaElement | null>(null);
+
+  const micro = useVoiceRecorder({
+    onRecorded: (fichier) => void transcrire(fichier),
+    onError: (message) => {
+      setDictee("erreur");
+      toast.error(message);
+    },
+  });
+
+  async function transcrire(fichier: File) {
+    setDictee("transcription");
+    try {
+      // Le serveur ne sait pas décoder l'opus du micro : le navigateur le convertit d'abord en
+      // WAV 16 kHz, que Whisper lit directement.
+      const wav = await enregistrementVersWav(fichier);
+      const envoi = new FormData();
+      envoi.append("audio", new File([wav], "dictee.wav", { type: "audio/wav" }));
+      envoi.append("moteur", "local");
+      const { text } = await dicterDemande({ data: envoi });
+      // On ajoute à la demande en cours plutôt que de l'écraser : on dicte souvent après avoir tapé.
+      setTexte((actuel) => (actuel.trim() ? `${actuel.trim()} ${text}` : text));
+      setDictee("idle");
+      champDemande.current?.focus();
+    } catch (erreur) {
+      setDictee("erreur");
+      toast.error(erreur instanceof Error ? erreur.message : "La transcription a échoué.");
+    }
+  }
   const [survol, setSurvol] = useState(false);
   const fichiers = useRef<HTMLInputElement>(null);
   const relectureDoc = useRef<HTMLHeadingElement>(null);
@@ -887,7 +921,10 @@ function Assistant() {
                 </label>
                 <textarea
                   id="assistant-demande"
-                  ref={champ}
+                  ref={(n) => {
+                    champ.current = n;
+                    champDemande.current = n;
+                  }}
                   rows={1}
                   value={texte}
                   disabled={occupe || prepared !== null}
@@ -905,6 +942,47 @@ function Assistant() {
                   }}
                 />
                 <div className="jmc-saisie__outils">
+                  <button
+                    type="button"
+                    className="jmc-icone jmc-icone--bord"
+                    aria-label={
+                      micro.status === "recording"
+                        ? "Arrêter la dictée"
+                        : "Dicter la demande au micro"
+                    }
+                    title={
+                      dictationUnavailableReason() ??
+                      (micro.status === "recording"
+                        ? "Arrêter et transcrire"
+                        : "Dicter la demande")
+                    }
+                    aria-pressed={micro.status === "recording"}
+                    data-dictee={micro.status === "recording" ? "actif" : dictee}
+                    disabled={
+                      occupe ||
+                      prepared !== null ||
+                      dictee === "transcription" ||
+                      micro.status === "starting"
+                    }
+                    onClick={() => {
+                      if (micro.status === "recording") micro.stop();
+                      else void micro.start();
+                    }}
+                  >
+                    {dictee === "transcription" ? "…" : micro.status === "recording" ? "■" : "🎙"}
+                  </button>
+                  {micro.status === "recording" ? (
+                    <span className="jmc-dictee" role="status">
+                      Dictée {Math.floor(micro.elapsed / 60)}:{String(micro.elapsed % 60).padStart(2, "0")}
+                      <button
+                        type="button"
+                        onClick={() => micro.cancel()}
+                        aria-label="Abandonner la dictée"
+                      >
+                        Annuler
+                      </button>
+                    </span>
+                  ) : null}
                   <div className="jmc-plus" ref={menuRef}>
                     <button
                       type="button"

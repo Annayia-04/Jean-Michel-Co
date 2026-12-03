@@ -4,6 +4,8 @@ import { authClient } from "@/lib/auth-client";
 import { ESPACE_RH_ACTIF } from "@/lib/fonctions-coupees";
 import { candidateStatusLabels } from "@/lib/candidate-types";
 import { stageLabels, type CandidateStage } from "@/lib/pipeline";
+import { definirModeSession } from "@/functions/auth";
+import { COURRIEL_DU_POSTE } from "@/lib/poste";
 import { roleLabels } from "@/lib/user-schema";
 
 const nav = [
@@ -25,8 +27,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const links = nav.filter(
     (n) => (!n.adminOnly || user?.role === "admin") && (ESPACE_RH_ACTIF || n.to !== "/rh"),
   );
+  // Application de bureau : le compte du poste, sans mot de passe.
+  const surUnPoste = user?.email === COURRIEL_DU_POSTE;
 
+  // Sur un poste, « changer de compte » quitte la session de la machine pour une vraie
+  // connexion : sans ce basculement, la requête suivante rouvrirait la session du poste.
   async function signOut() {
+    if (surUnPoste) await definirModeSession({ data: { mode: "compte" } });
     await authClient.signOut();
     await router.invalidate();
     await router.navigate({ to: "/connexion" });
@@ -69,7 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
               <span className="jm-entete__role">{user ? roleLabels[user.role] : null}</span>
               <button type="button" onClick={signOut} className="jm-entete__sortie">
-                Se déconnecter
+                {surUnPoste ? "Changer de compte" : "Se déconnecter"}
               </button>
             </div>
           </div>

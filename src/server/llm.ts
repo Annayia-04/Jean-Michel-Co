@@ -1,7 +1,7 @@
 import { controlerSortie } from "./controle-sortie";
 import { openAiErrorMessage } from "./openai-errors";
 import { getAiConfig } from "./settings";
-import { demarrerMoteur } from "./runtime-local";
+import { demarrerMoteur, noterActivite } from "./runtime-local";
 
 // Point d'entrée unique de l'IA qui rédige (Sas, analyse des CV, consigne de la recruteuse).
 // Le fournisseur se choisit dans Paramètres › Intelligence artificielle :
@@ -25,9 +25,11 @@ export type GenerateOptions = {
 
 // Sur un ordinateur sans carte graphique, une longue réponse peut prendre plusieurs minutes.
 const LOCAL_TIMEOUT_MS = 10 * 60_000;
-// Fenêtre de lecture du modèle local : la valeur par défaut d'Ollama (quelques milliers de
-// jetons) tronquerait sans prévenir un contrat de plusieurs pages.
-const LOCAL_CONTEXT_TOKENS = 16_384;
+// Fenêtre de lecture du modèle local. 16 384 tenait sur le papier, mais sur une carte de 4 Go le
+// cache d'attention occupe alors près de la moitié de la mémoire et la génération s'écroule :
+// mesuré, une demande restait sans réponse après trois minutes. 8 192 suffit à un contrat de
+// plusieurs pages et laisse la carte respirer.
+const LOCAL_CONTEXT_TOKENS = 8_192;
 
 export const NO_OPENAI_KEY =
   "Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle, ou choisissez le modèle local.";
@@ -64,7 +66,9 @@ export async function generateText(options: GenerateOptions): Promise<string> {
     // Le moteur vit dans le dossier de données de l'application : on s'assure qu'il tourne avant
     // de lui parler, sinon le premier message d'un poste neuf échoue sans raison visible.
     await demarrerMoteur();
-    return ollamaChat(config.ollama, options);
+    const reponse = await ollamaChat(config.ollama, options);
+    noterActivite();
+    return reponse;
   }
   return openAiResponse(config.openai, options);
 }
@@ -152,6 +156,10 @@ async function ollamaChat(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         model: config.model,
+        // Le modèle reste en mémoire dix minutes après le dernier appel, pas cinq heures : sur un
+        // poste à 4 Go de mémoire vidéo, un modèle résident empêche tout le reste. Le moteur le
+        // décharge aussi de lui-même après inactivité (voir runtime-local.ts).
+        keep_alive: "10m",
         // Réponse au fil de l'eau : sans cela, Ollama n'envoie rien avant la fin, et Node coupe
         // la connexion au bout de 5 minutes d'attente (délai fixe de fetch), même avec un délai
         // plus long demandé ici.
@@ -161,7 +169,13 @@ async function ollamaChat(
           { role: "user", content: options.user },
         ],
         ...(options.json ? { format: options.json.schema } : {}),
-        options: { temperature: options.json ? 0 : 0.3, num_ctx: LOCAL_CONTEXT_TOKENS },
+        options: {
+          temperature: options.json ? 0 : 0.3,
+          num_ctx: LOCAL_CONTEXT_TOKENS,
+          // Plafond de génération : sans lui, un petit modèle part parfois en boucle et dépasse
+          // la minute d'attente alors que la réponse utile tenait en quelques lignes.
+          num_predict: 900,
+        },
       }),
       signal: AbortSignal.timeout(LOCAL_TIMEOUT_MS),
     });
