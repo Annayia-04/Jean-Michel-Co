@@ -1,3 +1,4 @@
+import { exigerGmail, GMAIL_ACTIF } from "../lib/fonctions-coupees";
 import { and, desc, eq } from "drizzle-orm";
 import { DOC_TYPES, type DocType } from "../lib/sas";
 import { getDb } from "./db/client";
@@ -12,6 +13,9 @@ import { receiveDocument } from "./sas";
 const isDocType = (t: string): t is DocType => t in DOC_TYPES;
 
 export async function listSuggestions() {
+  // Gmail coupé : les suggestions déjà en base (relèves d'avant la coupure) ne sont plus
+  // proposées, ni à l'écran ni à l'assistant (outil lister_mails).
+  if (!GMAIL_ACTIF) return [];
   const db = await getDb();
   const rows = await db
     .select({
@@ -49,11 +53,15 @@ async function pending(id: string) {
 async function mark(id: string, status: "importee" | "ignoree") {
   const db = await getDb();
   // La pièce jointe n'est plus utile une fois traitée : seul le suivi (anti-doublon) est gardé.
-  await db.update(mailSuggestions).set({ status, fileData: new Uint8Array() }).where(eq(mailSuggestions.id, id));
+  await db
+    .update(mailSuggestions)
+    .set({ status, fileData: new Uint8Array() })
+    .where(eq(mailSuggestions.id, id));
 }
 
 // Import validé : vers la campagne (CV) ou vers la relecture du Sas (autre document).
 export async function acceptSuggestion(id: string, userId: string) {
+  exigerGmail();
   const s = await pending(id);
   const bytes = new Uint8Array(s.fileData);
   if (s.campaignId) {
@@ -67,11 +75,18 @@ export async function acceptSuggestion(id: string, userId: string) {
     });
     if (!r.ok) throw new Error(r.message);
     await mark(id, "importee");
-    return { kind: "campagne" as const, message: "CV importé : il attend sa relecture dans RH › Réception des CV." };
+    return {
+      kind: "campagne" as const,
+      message: "CV importé : il attend sa relecture dans RH › Réception des CV.",
+    };
   }
   const preview = await receiveDocument(s.fileName, bytes);
   await mark(id, "importee");
-  return { kind: "sas" as const, pendingId: preview.id, message: "Document ouvert dans le Sas pour la relecture." };
+  return {
+    kind: "sas" as const,
+    pendingId: preview.id,
+    message: "Document ouvert dans le Sas pour la relecture.",
+  };
 }
 
 export async function ignoreSuggestion(id: string) {

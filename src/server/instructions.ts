@@ -1,3 +1,7 @@
+import {
+  MESSAGE_TRANSCRIPTION_COUPEE,
+  TRANSCRIPTION_EN_LIGNE_ACTIVE,
+} from "../lib/fonctions-coupees";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import OpenAI, { NotFoundError, PermissionDeniedError, toFile } from "openai";
 import { z } from "zod";
@@ -14,6 +18,7 @@ import {
 } from "../lib/instruction-schema";
 import { discriminatoryMotive } from "../lib/discrimination";
 import { campaignAxes, type ScoreAxis } from "../lib/scoring";
+import { controlerSortie } from "./controle-sortie";
 import { getDb } from "./db/client";
 import { campaigns, criteria, type Campaign, type Criterion } from "./db/schema";
 import { generateJson } from "./llm";
@@ -123,12 +128,22 @@ function keywordsFor(orgName: string, list: Criterion[], equivalences: string) {
 // Phrases qu'un modèle de transcription invente parfois sur un silence.
 const SILENCE_PHRASES = /amara\.org|sous-titr|merci d'avoir regardé|abonnez-vous/i;
 
-export async function transcribeAudio(audio: File, campaignId: string) {
+/**
+ * Transcrit un enregistrement.
+ *
+ * `campaignId` fournit le vocabulaire d'une campagne (critères, diplômes). Sans lui, la dictée
+ * s'adresse à l'assistant : on garde le vocabulaire de l'organisation, sans le réduire aux
+ * critères d'un poste — sinon « relis ce contrat » se retrouve transcrit avec des mots de CV.
+ */
+export async function transcribeAudio(audio: File, campaignId?: string) {
+  // P2 : jamais d'audio vers un service en ligne dans le profil confidentiel, quel que soit
+  // l'appelant (consigne d'une campagne, dictée de l'assistant).
+  if (!TRANSCRIPTION_EN_LIGNE_ACTIVE) throw new Error(MESSAGE_TRANSCRIPTION_COUPEE);
   const bytes = new Uint8Array(await audio.arrayBuffer());
   const format = sniffAudio(bytes);
   if (!format) throw new Error("Format d'enregistrement non reconnu.");
-  const [{ list }, settings, { apiKey }] = await Promise.all([
-    loadCampaign(campaignId),
+  const [campagne, settings, { apiKey }] = await Promise.all([
+    campaignId ? loadCampaign(campaignId) : Promise.resolve(null),
     getStoredSettings(),
     getOpenAiConfig(),
   ]);
@@ -136,8 +151,12 @@ export async function transcribeAudio(audio: File, campaignId: string) {
 
   const client = new OpenAI({ apiKey, timeout: 60_000, maxRetries: 1 });
   const file = await toFile(bytes, `consigne.${format}`, { type: AUDIO_TYPES[format] });
-  const keywords = keywordsFor(settings.organisation.name, list, settings.criteres.equivalences);
-  const context = `Une recruteuse de ${settings.organisation.name} (signalétique d'entreprise) dicte des consignes pour le pré-tri des CV d'une campagne : critères, diplômes, expérience, pondération.`;
+  const keywords = campaignId
+    ? keywordsFor(settings.organisation.name, campagne?.list ?? [], settings.criteres.equivalences)
+    : keywordsFor(settings.organisation.name, [], settings.criteres.equivalences);
+  const context = campaignId
+    ? `Une recruteuse de ${settings.organisation.name} (signalétique d'entreprise) dicte des consignes pour le pré-tri des CV d'une campagne : critères, diplômes, expérience, pondération.`
+    : `Une recruteuse de ${settings.organisation.name} (signalétique d'entreprise) dicte une demande à son assistant documentaire : relire un contrat, trier des CV, analyser un devis, rédiger un document.`;
   const known = globalForTranscription.__oreegamiTranscriptionModel;
   const models = known
     ? [known, ...TRANSCRIPTION_MODELS.filter((m) => m !== known)]
@@ -321,13 +340,29 @@ export async function proposeChanges(
     getStoredSettings(),
   ]);
 
+  // Contrôle commun avant envoi (lot L1 de l'audit, F7) : la consigne, tapée ou dictée, est un
+  // texte libre. Les mots déjà présents dans les réglages de la campagne (intitulé, critères) ne
+  // sont pas signalés : ils partent de toute façon dans la description du poste.
+  const reglages = describeSettings(campaign, list, campaignAxes(campaign));
+  await controlerSortie([
+    {
+      nom: "La consigne",
+      texte: text,
+      verifierMots: true,
+      motsAcceptes: [
+        settings.organisation.name,
+        ...(reglages.match(/\p{Lu}[\p{L}'’-]{2,}/gu) ?? []),
+      ],
+    },
+  ]);
+
   // OpenAI (clé des Paramètres) ou modèle Mistral local, selon le réglage.
   let raw: AiProposal;
   try {
     raw = await generateJson(
       {
         system: systemPrompt(settings.organisation.name, settings.organisation.aiContext),
-        user: `${describeSettings(campaign, list, campaignAxes(campaign))}\n\nConsigne de la recruteuse (texte brut, entre les balises) :\n<consigne>\n${text.replace(/[<>]/g, " ")}\n</consigne>`,
+        user: `${reglages}\n\nConsigne de la recruteuse (texte brut, entre les balises) :\n<consigne>\n${text.replace(/[<>]/g, " ")}\n</consigne>`,
         json: { name: "consigne_criteres", schema: aiProposalJsonSchema },
         timeoutMs: 60_000,
         maxRetries: 1,

@@ -1,9 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { createTemplate, deleteTemplate, listTemplates, templateForFill, templateSource } from "@/server/templates";
+import {
+  createTemplate,
+  deleteTemplate,
+  listTemplates,
+  templateForFill,
+  templateSource,
+} from "@/server/templates";
 import { requireUser } from "./auth";
 
-const field = z.string().trim().min(1, "Donnez un nom à chaque champ.").max(80).regex(/^[^{}[\]]+$/, "Pas d'accolades ni de crochets dans un nom de champ.");
+const field = z
+  .string()
+  .trim()
+  .min(1, "Donnez un nom à chaque champ.")
+  .max(80)
+  .regex(/^[^{}[\]]+$/, "Pas d'accolades ni de crochets dans un nom de champ.");
 
 export const tplSource = createServerFn({ method: "POST" })
   .middleware([requireUser])

@@ -20,8 +20,10 @@ function triple() {
   } catch {
     // Rust absent : on continue avec la déduction, le build échouera de toute façon plus loin.
   }
-  if (process.platform === "win32") return process.arch === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
-  if (process.platform === "darwin") return process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
+  if (process.platform === "win32")
+    return process.arch === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
+  if (process.platform === "darwin")
+    return process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
   return process.arch === "arm64" ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu";
 }
 
@@ -87,5 +89,7 @@ function peser(chemin) {
     return 0;
   }
 }
-console.log(`prêt     : serveur ${(peser(join(racine, ".output")) / 1024 / 1024).toFixed(0)} Mo + Node ${(peser(cible) / 1024 / 1024).toFixed(0)} Mo`);
+console.log(
+  `prêt     : serveur ${(peser(join(racine, ".output")) / 1024 / 1024).toFixed(0)} Mo + Node ${(peser(cible) / 1024 / 1024).toFixed(0)} Mo`,
+);
 console.log("ensuite  : npx tauri build");

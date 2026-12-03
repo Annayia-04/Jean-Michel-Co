@@ -211,7 +211,12 @@ async function testOllama(url: string, model: string) {
     const essai = await fetch(new URL("/api/generate", url), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model, prompt: "Réponds : ok", stream: false, options: { num_predict: 4 } }),
+      body: JSON.stringify({
+        model,
+        prompt: "Réponds : ok",
+        stream: false,
+        options: { num_predict: 4 },
+      }),
       signal: AbortSignal.timeout(120_000),
     });
     const resultat = (await essai.json().catch(() => ({}))) as {

@@ -12,7 +12,9 @@ import { dataDir } from "../src/server/data-dir";
 
 const email = (process.argv[2] ?? "").trim().toLowerCase();
 if (!email.includes("@")) {
-  console.error("Indiquez l'adresse e-mail du compte : npm.cmd run reinitialiser-mot-de-passe -- adresse@exemple.fr");
+  console.error(
+    "Indiquez l'adresse e-mail du compte : npm.cmd run reinitialiser-mot-de-passe -- adresse@exemple.fr",
+  );
   process.exit(1);
 }
 
@@ -22,7 +24,9 @@ const serverRunning = await new Promise<boolean>((resolve) => {
   s.once("error", () => resolve(false));
 });
 if (serverRunning) {
-  console.error("Le serveur tourne encore sur le port 8080 : arrêtez-le (Ctrl+C dans son terminal), puis relancez cette commande.");
+  console.error(
+    "Le serveur tourne encore sur le port 8080 : arrêtez-le (Ctrl+C dans son terminal), puis relancez cette commande.",
+  );
   process.exit(1);
 }
 
@@ -30,7 +34,10 @@ if (serverRunning) {
 function ask(question: string) {
   return new Promise<string>((resolve) => {
     const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    const output = rl as unknown as { _writeToOutput: (s: string) => void; output: NodeJS.WriteStream };
+    const output = rl as unknown as {
+      _writeToOutput: (s: string) => void;
+      output: NodeJS.WriteStream;
+    };
     let asked = false;
     output._writeToOutput = (s: string) => {
       if (!asked) {
@@ -48,11 +55,15 @@ function ask(question: string) {
 
 const db = new PGlite(join(dataDir(), "pglite"));
 try {
-  const found = await db.query<{ id: string }>(`select id from "user" where lower(email) = $1`, [email]);
+  const found = await db.query<{ id: string }>(`select id from "user" where lower(email) = $1`, [
+    email,
+  ]);
   const userId = found.rows[0]?.id;
   if (!userId) {
     const count = await db.query<{ n: number }>(`select count(*)::int as n from "user"`);
-    console.error(`Aucun compte avec l'adresse ${email} (la base contient ${count.rows[0]?.n ?? 0} compte(s)).`);
+    console.error(
+      `Aucun compte avec l'adresse ${email} (la base contient ${count.rows[0]?.n ?? 0} compte(s)).`,
+    );
     process.exit(1);
   }
   // Trois essais : une saisie vide ou trop courte redemande au lieu d'arrêter la commande.
@@ -64,7 +75,9 @@ try {
       if (typed === second) first = typed;
       else console.error("Les deux saisies ne correspondent pas, recommencez.");
     } else {
-      console.error(typed ? "Trop court : 10 caractères minimum, recommencez." : "Saisie vide, recommencez.");
+      console.error(
+        typed ? "Trop court : 10 caractères minimum, recommencez." : "Saisie vide, recommencez.",
+      );
     }
   }
   if (!first) {
@@ -81,7 +94,9 @@ try {
   }
   // Par sécurité, les sessions ouvertes de ce compte sont fermées.
   await db.query(`delete from session where user_id = $1`, [userId]);
-  console.log(`Mot de passe mis à jour pour ${email}. Relancez le serveur (npm.cmd run dev) et connectez-vous.`);
+  console.log(
+    `Mot de passe mis à jour pour ${email}. Relancez le serveur (npm.cmd run dev) et connectez-vous.`,
+  );
 } finally {
   await db.close();
 }

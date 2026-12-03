@@ -30,10 +30,7 @@ function AccountPage() {
   const mustConfigure = require2fa && !user.twoFactorEnabled;
 
   return (
-    <PageListe
-      titre="Mon compte"
-      sous={`${user.name} · ${user.email} · ${roleLabels[user.role]}`}
-    >
+    <PageListe titre="Mon compte" sous={`${user.name} · ${user.email} · ${roleLabels[user.role]}`}>
       {mustConfigure && (
         <p
           role="alert"

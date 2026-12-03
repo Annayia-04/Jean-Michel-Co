@@ -9,18 +9,23 @@ export const DEFAULT_AI_CONTEXT =
   "Agence de signalétique d'entreprise à Vendargues (enseignes lumineuses, signalétique intérieure et extérieure, vitrophanie, marquage de véhicules), membre d'un réseau mondial. Structure de taille humaine. Recrutements les plus fréquents : assistant(e) commercial(e) et administratif(ve) (accueil, devis, facturation, commandes fournisseurs, planning de pose) et technicien(ne) poseur d'enseignes.";
 export const DEFAULT_MODEL = "gpt-6-luna";
 
-// Fournisseur de l'IA qui rédige : OpenAI (clé API, en ligne) ou un modèle Mistral servi par
-// Ollama sur cet ordinateur. La transcription de la consigne vocale passe toujours par OpenAI.
+// Fournisseur de l'IA qui rédige : OpenAI (clé API, en ligne) ou un modèle servi par Ollama sur
+// cet ordinateur. La dictée est transcrite sur le poste ; la transcription en ligne est coupée (P2).
 export const aiProviders = ["openai", "ollama"] as const;
 export type AiProvider = (typeof aiProviders)[number];
 // 127.0.0.1 plutôt que localhost : sous Windows, localhost peut viser ::1, où Ollama n'écoute pas.
 export const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
-// Le plus petit Mistral de la bibliothèque Ollama (3,0 Go, Q4) : c'est celui qui tient sur un
-// poste de bureautique sans carte graphique. « mistral » (7B) reste possible, plus précis mais
-// deux fois plus lourd et sensiblement plus lent sur un processeur.
-// Modèle local par défaut. « ministral-3:3b » a été écarté après essai : il fait tomber le moteur
-// (llama-server, exit 0xe06d7363) sur le poste de développement. « mistral:7b » tourne, lentement :
-// mesuré à 2,4 jetons/s sur ce poste, donc utilisable hors ligne mais pas pour une démonstration.
+// Modèle local par défaut, quand rien n'est enregistré dans les Réglages (un réglage enregistré
+// n'est jamais changé en silence).
+//
+// Point P9 OUVERT (Qwen à la place de Mistral) : à confirmer par la propriétaire du produit. En
+// attendant, le défaut reste celui de l'arbitrage A2 (« Mistral local »), et Qwen se choisit dans
+// Paramètres › Intelligence artificielle. Mesures rapportées par #16, sur le seul poste de
+// développement (GTX 1050 Ti, 4 Go), NON reproduites ici :
+// - qwen2.5:3b (~2 Go) : entièrement sur la carte graphique, ~24 jetons/s ;
+// - mistral:7b (4,4 Go) : déborde de la mémoire vidéo, 2,4 à 7 jetons/s selon la mesure ;
+// - ministral-3:3b : fait tomber le moteur (llama-server, exit 0xe06d7363).
+// Rien n'est encore mesuré sur le poste de Signarama ni sur la qualité des réponses en français.
 export const DEFAULT_OLLAMA_MODEL = "mistral:7b";
 
 // Ollama doit tourner sur cet ordinateur : on refuse toute autre adresse, pour que « local »

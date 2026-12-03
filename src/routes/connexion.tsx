@@ -13,7 +13,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { createFirstUser, getSetupState } from "@/functions/auth";
+import { createFirstUser, definirModeSession, getSetupState } from "@/functions/auth";
 import { authClient, safeRedirect } from "@/lib/auth-client";
 import {
   LOGIN_CODE_MINUTES,
@@ -37,7 +37,7 @@ export const Route = createFileRoute("/connexion")({
 });
 
 function LoginPage() {
-  const { hasUsers } = Route.useLoaderData();
+  const { hasUsers, poste } = Route.useLoaderData();
   const { orgName } = Route.useRouteContext();
   const search = Route.useSearch();
   const router = useRouter();
@@ -48,6 +48,13 @@ function LoginPage() {
   async function finish() {
     await router.invalidate();
     await navigate({ href: safeRedirect(search.redirect), replace: true });
+  }
+
+  // Sortie de secours du mode démonstration : rend la main au compte Windows du poste.
+  async function revenirAuPoste() {
+    await definirModeSession({ data: { mode: "poste" } });
+    await router.invalidate();
+    await navigate({ to: "/", replace: true });
   }
 
   async function signIn(email: string, password: string) {
@@ -76,9 +83,7 @@ function LoginPage() {
           <span aria-hidden="true">✦</span> Jean Michel
         </p>
         <h1 className="jm-seuil__titre">Bonjour.</h1>
-        <p className="jm-seuil__sous">
-          {orgName} · cette application travaille sur cet ordinateur
-        </p>
+        <p className="jm-seuil__sous">{orgName} · cette application travaille sur cet ordinateur</p>
         <div className="jm-seuil__boite">
           {needsCode ? (
             <CodeForm
@@ -110,6 +115,14 @@ function LoginPage() {
               className="mt-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive"
             >
               {error}
+            </p>
+          )}
+          {poste && (
+            <p className="mt-5 text-center text-sm text-muted-foreground">
+              Démonstration terminée ?{" "}
+              <button type="button" onClick={revenirAuPoste} className="jm-lien underline">
+                Revenir à la session de cet ordinateur
+              </button>
             </p>
           )}
         </div>

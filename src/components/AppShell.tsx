@@ -1,14 +1,17 @@
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { authClient } from "@/lib/auth-client";
+import { ESPACE_RH_ACTIF } from "@/lib/fonctions-coupees";
 import { candidateStatusLabels } from "@/lib/candidate-types";
 import { stageLabels, type CandidateStage } from "@/lib/pipeline";
+import { definirModeSession } from "@/functions/auth";
+import { COURRIEL_DU_POSTE } from "@/lib/poste";
 import { roleLabels } from "@/lib/user-schema";
 
 const nav = [
   { to: "/", label: "Accueil", icone: "⌂", adminOnly: false },
   { to: "/assistant", label: "Assistant", icone: "✦", adminOnly: false },
-  { to: "/anonymiser", label: "Anonymiser", icone: "◐", adminOnly: false },
+  { to: "/anonymiser", label: "Pseudonymiser", icone: "◐", adminOnly: false },
   { to: "/rh", label: "RH", icone: "◇", adminOnly: false },
   { to: "/contrats", label: "Contrats", icone: "▤", adminOnly: false },
   { to: "/devis", label: "Devis", icone: "▦", adminOnly: false },
@@ -21,9 +24,16 @@ const nav = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, orgName } = useRouteContext({ from: "__root__" });
   const router = useRouter();
-  const links = nav.filter((n) => !n.adminOnly || user?.role === "admin");
+  const links = nav.filter(
+    (n) => (!n.adminOnly || user?.role === "admin") && (ESPACE_RH_ACTIF || n.to !== "/rh"),
+  );
+  // Application de bureau : le compte du poste, sans mot de passe.
+  const surUnPoste = user?.email === COURRIEL_DU_POSTE;
 
+  // Sur un poste, « changer de compte » quitte la session de la machine pour une vraie
+  // connexion : sans ce basculement, la requête suivante rouvrirait la session du poste.
   async function signOut() {
+    if (surUnPoste) await definirModeSession({ data: { mode: "compte" } });
     await authClient.signOut();
     await router.invalidate();
     await router.navigate({ to: "/connexion" });
@@ -66,7 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
               <span className="jm-entete__role">{user ? roleLabels[user.role] : null}</span>
               <button type="button" onClick={signOut} className="jm-entete__sortie">
-                Se déconnecter
+                {surUnPoste ? "Changer de compte" : "Se déconnecter"}
               </button>
             </div>
           </div>
@@ -78,7 +88,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 export function ScoreBadge({ score, size = "md" }: { score: number; size?: "md" | "lg" }) {
-  const tone = score >= 80 ? "bg-success/15 text-success" : score >= 70 ? "bg-warning/20 text-warning-foreground" : "bg-muted text-muted-foreground";
+  const tone =
+    score >= 80
+      ? "bg-success/15 text-success"
+      : score >= 70
+        ? "bg-warning/20 text-warning-foreground"
+        : "bg-muted text-muted-foreground";
   return (
     <span
       className={`inline-flex items-baseline gap-0.5 rounded-md font-display font-semibold tabular-nums ${tone} ${size === "lg" ? "px-3 py-1.5 text-3xl" : "px-2 py-0.5 text-lg"}`}
@@ -101,7 +116,9 @@ const stageTones: Record<CandidateStage, string> = {
 
 export function StageBadge({ stage }: { stage: CandidateStage }) {
   return (
-    <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${stageTones[stage]}`}>
+    <span
+      className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${stageTones[stage]}`}
+    >
       {stageLabels[stage]}
     </span>
   );
@@ -127,7 +144,9 @@ export function FlagChip({ kind, label }: { kind: "positif" | "attention"; label
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-        kind === "positif" ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning-foreground"
+        kind === "positif"
+          ? "border-success/30 bg-success/10 text-success"
+          : "border-warning/40 bg-warning/15 text-warning-foreground"
       }`}
     >
       <span aria-hidden>{kind === "positif" ? "▲" : "⚑"}</span>

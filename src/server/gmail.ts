@@ -1,3 +1,4 @@
+import { exigerGmail, GMAIL_ACTIF } from "../lib/fonctions-coupees";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
@@ -53,6 +54,7 @@ function userLabels(list: { path: string; flags: Set<string> }[]) {
 }
 
 export async function testGmailConnection() {
+  exigerGmail();
   const creds = await getGmailCredentials();
   let result: { ok: boolean; message: string; labels: string[] };
   if (!creds) {
@@ -90,6 +92,7 @@ export type MailboxLabels = {
 // Libellés de la boîte relevés à la demande (choix du libellé d'une campagne), sans le libellé
 // « Importé dans Hackathon Oreegami ». La liste enregistrée dans les Paramètres est tenue à jour au passage.
 export async function listMailboxLabels(): Promise<MailboxLabels> {
+  exigerGmail();
   const creds = await getGmailCredentials();
   if (!creds) return { configured: false, labels: [], warning: null };
   const keep = (labels: string[]) => labels.filter((l) => l !== creds.importedLabel);
@@ -117,6 +120,7 @@ const globalForGmail = globalThis as unknown as {
 };
 
 export async function syncGmail(actorId: string | null): Promise<GmailSyncSummary> {
+  exigerGmail();
   if (globalForGmail.__oreegamiGmailRunning) throw new Error("Un import Gmail est déjà en cours.");
   globalForGmail.__oreegamiGmailRunning = true;
   const counts = { imported: 0, skipped: 0, errors: 0 };
@@ -193,7 +197,7 @@ async function collectMailbox(
   const lock = await imap.getMailboxLock(target.mailbox);
   try {
     const uids = target.since
-      ? ((await imap.search({ since: target.since }, { uid: true })) || [])
+      ? (await imap.search({ since: target.since }, { uid: true })) || []
       : null;
     const range = uids ? (uids.length ? uids.join(",") : null) : "1:*";
     if (!range) return;
@@ -210,7 +214,9 @@ async function collectMailbox(
       if (!msg || !msg.source) continue;
       const parsed = await simpleParser(msg.source);
       const messageId = parsed.messageId ?? `${target.mailbox}-uid-${uid}`;
-      const files = parsed.attachments.filter((a) => isSuggestedFile(a.filename ?? "", a.contentType));
+      const files = parsed.attachments.filter((a) =>
+        isSuggestedFile(a.filename ?? "", a.contentType),
+      );
       if (files.length === 0) continue;
       for (const [index, attachment] of files.entries()) {
         const fileName = attachment.filename ?? `piece-jointe-${uid}-${index + 1}`;
@@ -225,7 +231,12 @@ async function collectMailbox(
           const [ingested] = await db
             .select({ id: candidates.id })
             .from(candidates)
-            .where(and(eq(candidates.campaignId, target.campaignId), eq(candidates.sourceRef, sourceRef)));
+            .where(
+              and(
+                eq(candidates.campaignId, target.campaignId),
+                eq(candidates.sourceRef, sourceRef),
+              ),
+            );
           if (ingested) continue;
         }
         const bytes = new Uint8Array(attachment.content);
@@ -265,7 +276,7 @@ async function collectMailbox(
 // Import automatique selon la fréquence choisie dans les Paramètres. Démarré une seule fois
 // par processus ; vérifie chaque minute si un import est dû.
 export function ensureGmailScheduler() {
-  if (globalForGmail.__oreegamiGmailTimer) return;
+  if (!GMAIL_ACTIF || globalForGmail.__oreegamiGmailTimer) return;
   globalForGmail.__oreegamiGmailTimer = setInterval(() => {
     void (async () => {
       try {

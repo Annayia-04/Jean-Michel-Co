@@ -3,7 +3,13 @@ import type { DocType } from "@/lib/sas";
 
 // Cartes d'action des espaces Contrats et Devis : chacune ouvre le Sas réglé sur le bon type de
 // document et la bonne demande.
-export type Action = { title: string; text: string; type: DocType; demande: string; badge?: string };
+export type Action = {
+  title: string;
+  text: string;
+  type: DocType;
+  demande: string;
+  badge?: string;
+};
 
 export function ActionCards({ actions }: { actions: Action[] }) {
   return (
@@ -17,7 +23,11 @@ export function ActionCards({ actions }: { actions: Action[] }) {
           >
             <span className="font-display text-xl font-semibold">{a.title}</span>
             <span className="mt-2 text-sm text-muted-foreground">{a.text}</span>
-            {a.badge && <span className="mt-3 self-start rounded-full bg-secondary px-2 py-0.5 text-xs">{a.badge}</span>}
+            {a.badge && (
+              <span className="mt-3 self-start rounded-full bg-secondary px-2 py-0.5 text-xs">
+                {a.badge}
+              </span>
+            )}
           </Link>
         </li>
       ))}

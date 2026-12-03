@@ -26,7 +26,10 @@ import {
   assistantRun,
 } from "@/functions/assistant";
 import { sasForget, sasListStored, sasReceive, sasStore } from "@/functions/sas";
+import { dicterDemande } from "@/functions/instructions";
+import { enregistrementVersWav } from "@/lib/audio-wav";
 import { useRelecture } from "@/hooks/use-relecture";
+import { dictationUnavailableReason, useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import { reprendreFichiers } from "@/lib/fichiers-en-attente";
 import { MAX_FILE_MB } from "@/lib/candidate-types";
 import { KIND_LABELS, KIND_ORDER, SAS_ACCEPT } from "@/lib/sas";
@@ -53,7 +56,7 @@ export const Route = createFileRoute("/assistant")({
       {
         name: "description",
         content:
-          "Confiez une tâche à Jean Michel : vos noms sont masqués avant tout envoi, et rien n'est fait sans votre accord.",
+          "Confiez une tâche à Jean Michel : vos documents sont pseudonymisés (noms remplacés par des étiquettes) avant tout envoi, et rien n'est fait sans votre accord.",
       },
     ],
   }),
@@ -122,6 +125,40 @@ function Assistant() {
   const [attente, setAttente] = useState<File[]>([]);
   const [lot, setLot] = useState({ index: 0, total: 0 });
   const [lecture, setLecture] = useState<string | null>(null);
+  // Dictée : transcrite sur ce poste (Whisper local) ; la transcription en ligne est coupée (P2).
+  const [dictee, setDictee] = useState<"idle" | "transcription" | "erreur">("idle");
+  const champDemande = useRef<HTMLTextAreaElement | null>(null);
+  const dicteeEnCours = useRef(false);
+
+  const micro = useVoiceRecorder({
+    onRecorded: (fichier) => void transcrire(fichier),
+    onError: (message) => {
+      setDictee("erreur");
+      toast.error(message);
+    },
+  });
+
+  async function transcrire(fichier: File) {
+    setDictee("transcription");
+    try {
+      // Le serveur ne sait pas décoder l'opus du micro : le navigateur le convertit d'abord en
+      // WAV 16 kHz, que Whisper lit directement.
+      const wav = await enregistrementVersWav(fichier);
+      const envoi = new FormData();
+      envoi.append("audio", new File([wav], "dictee.wav", { type: "audio/wav" }));
+      envoi.append("moteur", "local");
+      const { text } = await dicterDemande({ data: envoi });
+      // On ajoute à la demande en cours plutôt que de l'écraser : on dicte souvent après avoir tapé.
+      setTexte((actuel) => (actuel.trim() ? `${actuel.trim()} ${text}` : text));
+      setDictee("idle");
+      champDemande.current?.focus();
+    } catch (erreur) {
+      setDictee("erreur");
+      toast.error(erreur instanceof Error ? erreur.message : "La transcription a échoué.");
+    }
+  }
+  dicteeEnCours.current =
+    micro.status === "recording" || micro.status === "starting" || dictee === "transcription";
   const [survol, setSurvol] = useState(false);
   const fichiers = useRef<HTMLInputElement>(null);
   const relectureDoc = useRef<HTMLHeadingElement>(null);
@@ -246,13 +283,18 @@ function Assistant() {
     setJoints((j) => [...j, { id: d.id, fileName: d.fileName }]);
   }
 
-  async function preparer(demande: string, manual: ManualTerm[] = []) {
+  async function preparer(demande: string, manual: ManualTerm[] = [], motsVerifies: string[] = []) {
     const text = demande.trim();
     if (text.length < 3) return;
+    // Pas d'envoi pendant une dictée : la fin de la phrase n'est pas encore dans la demande.
+    if (dicteeEnCours.current) {
+      toast.info("Terminez d'abord la dictée : la demande partira ensuite.");
+      return;
+    }
     setEtat("preparation");
     try {
       const p = await assistantPrepare({
-        data: { text, conversationId, manual, documentIds: joints.map((j) => j.id) },
+        data: { text, conversationId, manual, documentIds: joints.map((j) => j.id), motsVerifies },
       });
       setPrepared({ ...p, original: text, manual });
       setTexte("");
@@ -294,7 +336,13 @@ function Assistant() {
   function masquer(term: ManualTerm) {
     if (!prepared) return;
     setAjout("");
-    void preparer(prepared.original, [...prepared.manual, term]);
+    void preparer(prepared.original, [...prepared.manual, term], prepared.motsVerifies);
+  }
+
+  // Mot signalé confirmé « pas confidentiel » : la demande est repréparée (nouvelle validation).
+  function pasConfidentiel(mot: string) {
+    if (!prepared) return;
+    void preparer(prepared.original, prepared.manual, [...prepared.motsVerifies, mot]);
   }
 
   function modifier() {
@@ -306,7 +354,7 @@ function Assistant() {
   }
 
   async function valider() {
-    if (!prepared) return;
+    if (!prepared || dicteeEnCours.current) return;
     const { approvalId, original, documents: docs } = prepared;
     setPrepared(null);
     // Les documents joints partent avec cette demande : la suivante repart sans pièce jointe.
@@ -588,7 +636,8 @@ function Assistant() {
                   <h1>Que puis-je faire pour vous ?</h1>
                   <p>
                     Je lis vos documents relus, les pièces jointes reçues et les modèles de contrat.
-                    Vos noms sont masqués avant tout envoi, et rien n'est fait sans votre accord.
+                    Vos noms sont remplacés par des étiquettes avant tout envoi (pseudonymisation),
+                    et rien n'est fait sans votre accord.
                   </p>
                 </div>
               ) : null}
@@ -711,17 +760,17 @@ function Assistant() {
                     </p>
                   ) : null}
                   {rel.suspects.length ? (
-                    <p className="jmc-carte__aide">
-                      Restés lisibles, à vérifier si l'un d'eux est un nom :{" "}
-                      {rel.suspects.slice(0, 8).join(", ")}
-                      {rel.suspects.length > 8 ? "…" : ""}
+                    <p className="jmc-carte__alerte">
+                      À vérifier avant de valider (un nom ?) : {rel.suspects.slice(0, 8).join(", ")}
+                      {rel.suspects.length > 8 ? "…" : ""}. Ouvrez le détail pour masquer chaque mot
+                      ou confirmer qu'il n'est pas confidentiel.
                     </p>
                   ) : null}
                   <div className="jmc-boutons">
                     <button
                       type="button"
                       className="jm-btn"
-                      disabled={lecture !== null}
+                      disabled={lecture !== null || rel.suspects.length > 0}
                       onClick={() => void joindreRelu()}
                     >
                       Valider le masquage
@@ -785,7 +834,8 @@ function Assistant() {
                   {prepared.suspects.length ? (
                     <div className="jmc-suspects">
                       <p className="jmc-carte__aide">
-                        Mots restés lisibles : s'il s'agit d'un nom, masquez-le.
+                        Mots restés lisibles : masquez chaque nom, ou confirmez qu'il n'est pas
+                        confidentiel. L'envoi reste bloqué tant qu'il en reste.
                       </p>
                       <ul aria-label="Mots à vérifier">
                         {prepared.suspects.map((mot) => (
@@ -804,6 +854,14 @@ function Assistant() {
                               onClick={() => masquer({ kind: "ENTREPRISE", value: mot })}
                             >
                               Entreprise
+                            </button>
+                            <button
+                              type="button"
+                              className="jm-btn jm-btn--clair"
+                              aria-label={`${mot} n'est pas confidentiel`}
+                              onClick={() => pasConfidentiel(mot)}
+                            >
+                              Pas confidentiel
                             </button>
                           </li>
                         ))}
@@ -852,9 +910,39 @@ function Assistant() {
                       retours, toujours sans les noms.
                     </p>
                   ) : null}
+                  {/* P1 : destination et contenu complet visibles avant l'envoi. */}
+                  <p className="jmc-carte__aide">
+                    Destination : <strong>{prepared.destination}</strong>
+                  </p>
+                  <details className="jmc-oubli">
+                    <summary>
+                      Voir le message complet envoyé (
+                      {prepared.message.length.toLocaleString("fr-FR")} caractères)
+                    </summary>
+                    <pre
+                      tabIndex={0}
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        maxHeight: "18rem",
+                        overflow: "auto",
+                        fontSize: "12px",
+                      }}
+                    >
+                      {prepared.message}
+                    </pre>
+                    <p className="jmc-carte__aide">
+                      Les étapes suivantes n'ajoutent que les résultats des outils : listes sans nom
+                      (type, date) et texte étiqueté des documents joints ci-dessus.
+                    </p>
+                  </details>
                   <div className="jmc-boutons">
-                    <button type="button" className="jm-btn" onClick={() => void valider()}>
-                      Envoyer
+                    <button
+                      type="button"
+                      className="jm-btn"
+                      disabled={prepared.suspects.length > 0}
+                      onClick={() => void valider()}
+                    >
+                      {prepared.horsDuPoste ? "Envoyer hors du poste" : "Envoyer"}
                     </button>
                     <button type="button" className="jm-btn jm-btn--clair" onClick={modifier}>
                       Modifier
@@ -886,7 +974,10 @@ function Assistant() {
                 </label>
                 <textarea
                   id="assistant-demande"
-                  ref={champ}
+                  ref={(n) => {
+                    champ.current = n;
+                    champDemande.current = n;
+                  }}
                   rows={1}
                   value={texte}
                   disabled={occupe || prepared !== null}
@@ -904,6 +995,46 @@ function Assistant() {
                   }}
                 />
                 <div className="jmc-saisie__outils">
+                  <button
+                    type="button"
+                    className="jmc-icone jmc-icone--bord"
+                    aria-label={
+                      micro.status === "recording"
+                        ? "Arrêter la dictée"
+                        : "Dicter la demande au micro"
+                    }
+                    title={
+                      dictationUnavailableReason() ??
+                      (micro.status === "recording" ? "Arrêter et transcrire" : "Dicter la demande")
+                    }
+                    aria-pressed={micro.status === "recording"}
+                    data-dictee={micro.status === "recording" ? "actif" : dictee}
+                    disabled={
+                      occupe ||
+                      prepared !== null ||
+                      dictee === "transcription" ||
+                      micro.status === "starting"
+                    }
+                    onClick={() => {
+                      if (micro.status === "recording") micro.stop();
+                      else void micro.start();
+                    }}
+                  >
+                    {dictee === "transcription" ? "…" : micro.status === "recording" ? "■" : "🎙"}
+                  </button>
+                  {micro.status === "recording" ? (
+                    <span className="jmc-dictee" role="status">
+                      Dictée {Math.floor(micro.elapsed / 60)}:
+                      {String(micro.elapsed % 60).padStart(2, "0")}
+                      <button
+                        type="button"
+                        onClick={() => micro.cancel()}
+                        aria-label="Abandonner la dictée"
+                      >
+                        Annuler
+                      </button>
+                    </span>
+                  ) : null}
                   <div className="jmc-plus" ref={menuRef}>
                     <button
                       type="button"
@@ -974,7 +1105,7 @@ function Assistant() {
                   <button
                     type="submit"
                     className="jmc-envoi"
-                    disabled={!texte.trim() || occupe || prepared !== null}
+                    disabled={!texte.trim() || occupe || prepared !== null || dicteeEnCours.current}
                     aria-label="Préparer l'envoi"
                     title="Préparer l'envoi (Entrée)"
                   >
@@ -991,8 +1122,8 @@ function Assistant() {
                 </div>
               </form>
               <p className="jmc-note">
-                Les noms sont masqués et vous relisez chaque demande avant l'envoi. Entrée pour
-                envoyer, Maj + Entrée pour aller à la ligne.
+                Les noms sont remplacés par des étiquettes et vous relisez chaque demande, avec sa
+                destination, avant l'envoi. Entrée pour envoyer, Maj + Entrée pour aller à la ligne.
               </p>
 
               {accueil ? (
@@ -1021,7 +1152,7 @@ function Assistant() {
             type="button"
             className="jm-btn"
             style={{ width: "100%" }}
-            disabled={lecture !== null || conflit}
+            disabled={lecture !== null || conflit || rel.suspects.length > 0}
             onClick={() => void joindreRelu()}
           >
             Valider le masquage

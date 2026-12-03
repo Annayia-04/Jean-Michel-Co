@@ -18,7 +18,7 @@ Détail technique dans `CLAUDE.md` (état du code, non un plan). Le produit se n
 - La table de correspondance reste sur la machine de l'utilisatrice, hors du dépôt.
 
 ## Démarrer (Windows)
-1. `npm.cmd install`
+1. `npm.cmd ci` (installe exactement les versions de `package-lock.json`). Ne pas utiliser `npm install`, qui peut changer les versions. En cas d'erreur liée à `zod` ou à Better Auth au lancement ou à la construction, supprimer le dossier `node_modules` puis relancer `npm.cmd ci`.
 2. Créer `.env.local` à partir de `.env.example` : `BETTER_AUTH_SECRET` (longue chaîne aléatoire) et `BETTER_AUTH_URL=http://localhost:8080`.
 3. `npm.cmd run dev`, puis ouvrir http://localhost:8080. Le premier compte créé est administrateur.
 4. Saisir une clé OpenAI dans Paramètres › Intelligence artificielle, puis « Réinitialiser la démo » pour importer les 10 CV fictifs.

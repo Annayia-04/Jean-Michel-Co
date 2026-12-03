@@ -59,7 +59,11 @@ const demo: { campaign: CampaignRow; criteria: CriterionRow[] }[] = [
     },
     criteria: [
       { kind: "libre", label: "Permis", value: "Permis B", eliminatory: true },
-      { kind: "libre", label: "Habilitations", value: "CACES nacelle (R486), habilitation électrique" },
+      {
+        kind: "libre",
+        label: "Habilitations",
+        value: "CACES nacelle (R486), habilitation électrique",
+      },
     ],
   },
 ];

@@ -9,16 +9,25 @@ const LABEL = /\[\s*([A-Za-z_]+_\d+(?:_NOM)?)\s*\]/g;
 export const BLANK = "________________";
 
 export function placeholdersOf(text: string) {
-  return [...new Set([...text.matchAll(PLACEHOLDER)].map((m) => (m[1] ?? "").trim() || "information"))];
+  return [
+    ...new Set([...text.matchAll(PLACEHOLDER)].map((m) => (m[1] ?? "").trim() || "information")),
+  ];
 }
 
-export function fillDocument(text: string, labels: Record<string, string>, fields: Record<string, string>) {
+export function fillDocument(
+  text: string,
+  labels: Record<string, string>,
+  fields: Record<string, string>,
+) {
   return text
     .replace(LABEL, (m, label: string) => {
       const v = labels[label.toUpperCase()];
       return v === undefined ? m : v.trim() || BLANK;
     })
-    .replace(PLACEHOLDER, (_m, desc: string) => fields[(desc ?? "").trim() || "information"]?.trim() || BLANK);
+    .replace(
+      PLACEHOLDER,
+      (_m, desc: string) => fields[(desc ?? "").trim() || "information"]?.trim() || BLANK,
+    );
 }
 
 // Ce qui ne doit plus figurer dans le document final.
@@ -55,7 +64,12 @@ export function buildDocx(text: string, meta: { title: string; organisation: str
       children.push(
         new Paragraph({
           children: runs(heading[2]!.replace(/\*\*/g, ""), true),
-          heading: level === 1 ? HeadingLevel.HEADING_1 : level === 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3,
+          heading:
+            level === 1
+              ? HeadingLevel.HEADING_1
+              : level === 2
+                ? HeadingLevel.HEADING_2
+                : HeadingLevel.HEADING_3,
           alignment: level === 1 ? AlignmentType.CENTER : AlignmentType.LEFT,
           spacing: { before: 200, after: 100 },
         }),
@@ -68,7 +82,9 @@ export function buildDocx(text: string, meta: { title: string; organisation: str
       continue;
     }
     // « Article 3 - Période d'essai » ou ligne en majuscules : titre de section.
-    const isSection = /^\s*(?:\*\*)?(?:article|titre|chapitre)\s+\d+/i.test(line) || (line === line.toUpperCase() && /\p{L}{3}/u.test(line));
+    const isSection =
+      /^\s*(?:\*\*)?(?:article|titre|chapitre)\s+\d+/i.test(line) ||
+      (line === line.toUpperCase() && /\p{L}{3}/u.test(line));
     children.push(
       new Paragraph({
         children: runs(line, isSection),

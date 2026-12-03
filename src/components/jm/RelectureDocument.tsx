@@ -225,7 +225,8 @@ export function RelectureDocument({
           <h3 className="jm-carte__titre">Mots à vérifier</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             Mots avec une majuscule qui n'ont pas été masqués. Un nom de personne ou d'entreprise ?
-            Masquez-le.
+            Masquez-le. Sinon, confirmez qu'il n'est pas confidentiel : la validation attend que
+            chaque mot soit traité.
           </p>
           {r.suspects.length === 0 ? (
             <p className="mt-3 text-sm">Aucun mot suspect.</p>
@@ -244,9 +245,9 @@ export function RelectureDocument({
                     size="sm"
                     variant="ghost"
                     onClick={() => r.dismiss(w)}
-                    aria-label={`${w} peut rester visible`}
+                    aria-label={`${w} n'est pas confidentiel, il peut rester visible`}
                   >
-                    OK
+                    Pas confidentiel
                   </Button>
                 </li>
               ))}

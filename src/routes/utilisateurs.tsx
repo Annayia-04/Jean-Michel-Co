@@ -60,9 +60,7 @@ export const Route = createFileRoute("/utilisateurs")({
   },
   loader: () => listUsers(),
   head: () => ({
-    meta: [
-      { name: "description", content: "Comptes ayant accès à l'espace de recrutement." },
-    ],
+    meta: [{ name: "description", content: "Comptes ayant accès à l'espace de recrutement." }],
   }),
   component: UsersPage,
 });
@@ -166,7 +164,10 @@ function UsersPage() {
                     {u.twoFactorEnabled && (
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <button type="button" className="font-medium text-primary hover:underline">
+                          <button
+                            type="button"
+                            className="font-medium text-primary hover:underline"
+                          >
                             Réinitialiser la double authentification
                             <span className="sr-only"> de {u.name}</span>
                           </button>
@@ -177,9 +178,10 @@ function UsersPage() {
                               Réinitialiser la double authentification de {u.name} ?
                             </AlertDialogTitle>
                             <AlertDialogDescription>
-                              À utiliser si cette personne a perdu son téléphone et ne peut pas recevoir de code
-                              sur son e-mail de secours. Elle sera déconnectée et configurera de nouveau la double
-                              authentification à sa prochaine connexion.
+                              À utiliser si cette personne a perdu son téléphone et ne peut pas
+                              recevoir de code sur son e-mail de secours. Elle sera déconnectée et
+                              configurera de nouveau la double authentification à sa prochaine
+                              connexion.
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
@@ -248,10 +250,13 @@ function UsersPage() {
           <h2 className="font-display text-lg font-semibold">Mot de passe et sécurité</h2>
           <p className="mt-2 text-muted-foreground">
             Chaque personne change son mot de passe, configure la double authentification et son
-            e-mail de secours depuis sa page « Mon compte ». Téléphone perdu sans e-mail de secours :
-            utilisez « Réinitialiser la double authentification » sur son compte.
+            e-mail de secours depuis sa page « Mon compte ». Téléphone perdu sans e-mail de secours
+            : utilisez « Réinitialiser la double authentification » sur son compte.
           </p>
-          <Link to="/mon-compte" className="mt-3 inline-block font-medium text-primary hover:underline">
+          <Link
+            to="/mon-compte"
+            className="mt-3 inline-block font-medium text-primary hover:underline"
+          >
             Ouvrir Mon compte
           </Link>
         </aside>

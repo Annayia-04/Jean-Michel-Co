@@ -23,6 +23,49 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
+/// Variables du système transmises au serveur Node : ce dont Node, Windows et le moteur local
+/// (pilotes de carte graphique) ont besoin pour fonctionner, et rien de ce qui règle l'application.
+const VARIABLES_SYSTEME: &[&str] = &[
+    // Windows
+    "SystemRoot",
+    "SystemDrive",
+    "windir",
+    "ComSpec",
+    "PATH",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "USERNAME",
+    "USERDOMAIN",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "CommonProgramFiles",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+    "OS",
+    // macOS et Linux
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "TMPDIR",
+    "LANG",
+    "LC_ALL",
+    "TZ",
+    // Carte graphique (moteur local)
+    "CUDA_PATH",
+    "CUDA_VISIBLE_DEVICES",
+    "HIP_VISIBLE_DEVICES",
+];
+
+/// Garde le port marqueur ouvert tant que l'application vit.
+struct VerrouInstance(#[allow(dead_code)] std::net::TcpListener);
+
 /// Le serveur Node : gardé ici pour pouvoir l'arrêter proprement.
 struct ServeurLocal(Mutex<Option<Child>>);
 
@@ -108,11 +151,43 @@ fn ouvrir_assistant(app: &AppHandle) {
     }
 }
 
+/// Marqueur d'instance unique : un port fixe que seule la première instance peut prendre.
+///
+/// La base embarquée (PGlite) n'accepte qu'un écrivain : une deuxième instance ne peut pas
+/// ouvrir le fichier et meurt sur `os error 32`, avec un message de panique incompréhensible
+/// pour qui double-clique deux fois sur le raccourci. La première instance garde ce port tant
+/// qu'elle vit ; la seconde le trouve pris et prévient au lieu de planter.
+const PORT_MARQUEUR: u16 = 49_731;
+
+fn instance_deja_ouverte() -> Option<std::net::TcpListener> {
+    match std::net::TcpListener::bind(("127.0.0.1", PORT_MARQUEUR)) {
+        Ok(ecoute) => Some(ecoute), // écouté mais jamais lu : il sert seulement de verrou
+        Err(_) => None,
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut verrou = instance_deja_ouverte();
+    if verrou.is_none() {
+        prevenir_deja_ouvert();
+        return;
+    }
+
     tauri::Builder::default()
+        // Le micro pour la dictée. WebView2 demande l'autorisation à chaque enregistrement :
+        // sans cette réponse, `getUserMedia` est refusé et le bouton reste sans effet. On
+        // n'accorde que le micro — caméra, géolocalisation, notifications restent au défaut.
+        .on_permission_request(|_, demande| match demande {
+            tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
+            _ => tauri::webview::PermissionResponse::Default,
+        })
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
+            // Le verrou reste ouvert toute la vie du processus : on le confie à l'application.
+            if let Some(ecoute) = verrou.take() {
+                app.manage(VerrouInstance(ecoute));
+            }
             let port = port_libre();
 
             // Le serveur compilé et son dossier de données. `bundle.resources` copie `.output`
@@ -126,6 +201,14 @@ pub fn run() {
             std::fs::create_dir_all(&donnees)?;
             let configuration = app.path().app_config_dir()?;
             let secret = secret_de_session(&configuration)?;
+            // Jeton du poste, tiré au hasard à chaque lancement et jamais écrit sur le disque :
+            // le serveur refuse toute requête qui ne porte pas le cookie correspondant
+            // (src/server/garde-poste.ts). Seule la fenêtre de l'application le reçoit.
+            let jeton = format!(
+                "{}{}",
+                uuid::Uuid::new_v4().simple(),
+                uuid::Uuid::new_v4().simple()
+            );
 
             // Un fichier absent veut dire « build incomplet » : mieux vaut le dire que d'afficher
             // une fenêtre blanche.
@@ -137,7 +220,17 @@ pub fn run() {
                 .into());
             }
 
-            let enfant = Command::new(binaire_node())
+            // Environnement vidé (décision A3) : une variable du poste (DATABASE_URL, VERCEL,
+            // OPENAI_API_KEY, TABLE_CORRESPONDANCE_PATH…) ne doit jamais changer le comportement
+            // du serveur. Seules les variables système de la liste blanche sont transmises.
+            let mut commande = Command::new(binaire_node());
+            commande.env_clear();
+            for nom in VARIABLES_SYSTEME {
+                if let Some(valeur) = std::env::var_os(nom) {
+                    commande.env(nom, valeur);
+                }
+            }
+            let enfant = commande
                 .arg(&serveur)
                 .env("NODE_ENV", "production")
                 // Signale au serveur qu'il tourne dans la coque : boucle locale, mono-utilisateur.
@@ -146,6 +239,7 @@ pub fn run() {
                 .env("PORT", port.to_string())
                 .env("BETTER_AUTH_URL", format!("http://127.0.0.1:{port}"))
                 .env("BETTER_AUTH_SECRET", secret)
+                .env("JM_JETON_POSTE", &jeton)
                 .env("OREEGAMI_DATA_DIR", &donnees)
                 .current_dir(&racine)
                 .spawn()
@@ -157,7 +251,9 @@ pub fn run() {
                 return Err("Le serveur local n'a pas répondu dans les 30 secondes.".into());
             }
 
-            let url: tauri::Url = format!("http://127.0.0.1:{port}").parse()?;
+            // Première page : l'entrée du poste pose le cookie du jeton puis redirige vers « / ».
+            let url: tauri::Url =
+                format!("http://127.0.0.1:{port}/__jm/entree?jeton={jeton}").parse()?;
             WebviewWindowBuilder::new(app, "principale", WebviewUrl::External(url))
                 .title("Jean Michel")
                 .inner_size(1440.0, 900.0)
@@ -191,4 +287,33 @@ pub fn run() {
                 }
             }
         });
+}
+
+
+#[cfg(windows)]
+fn prevenir_deja_ouvert() {
+    use std::os::windows::ffi::OsStrExt;
+    let texte: Vec<u16> = std::ffi::OsStr::new("Jean Michel est déjà ouvert sur cet ordinateur.\0")
+        .encode_wide()
+        .collect();
+    let titre: Vec<u16> = std::ffi::OsStr::new("Jean Michel\0").encode_wide().collect();
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            texte.as_ptr(),
+            titre.as_ptr(),
+            0x0000_0040, // MB_ICONINFORMATION
+        );
+    }
+}
+
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(hwnd: *mut std::ffi::c_void, texte: *const u16, titre: *const u16, type_message: u32) -> i32;
+}
+
+#[cfg(not(windows))]
+fn prevenir_deja_ouvert() {
+    eprintln!("Jean Michel est déjà ouvert sur cet ordinateur.");
 }

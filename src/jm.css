@@ -46,10 +46,15 @@
   --warm-dim: #8c877d;
   --h-line: rgba(20, 22, 26, 0.12);
   --h-line-strong: rgba(20, 22, 26, 0.24);
+  /* Fond de survol et de ligne sélectionnée : une teinte d'encre, jamais une couleur fixe — en
+     thème nuit, un noir à 6 % sur une surface sombre ne se voit pas (conversation active invisible). */
+  --survol: rgba(20, 22, 26, 0.06);
   --ink: #14161a;
   --ink2: #5c5850;
   --ink3: #44413b;
-  --ink4: #8c877d;
+  --ink4: #6b655c;
+  --line-ink: #181818;
+  --sage: #b4700f;
   --primary: #9a5510;
   --amber-fill: #f0a32e;
   --amber-ink: #241606;
@@ -93,7 +98,7 @@
 }
 
 .jm :where(button, a, input, textarea, select):focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--sage);
   outline-offset: 3px;
   border-radius: inherit;
 }
@@ -555,6 +560,13 @@
   margin: 0 auto;
 }
 
+/* Variante sans colonne de commandes. Déclarée AVANT les media queries : à spécificité égale,
+   une règle placée après elles annulait leur colonne unique et laissait le rail masqué tenir sa
+   colonne de 104 px — `main` s'y écrasait et 236 px de contenu étaient tranchés à 390 px. */
+.jm-canvas--simple {
+  grid-template-columns: 104px minmax(0, 1fr);
+}
+
 .jm-rail {
   display: flex;
   flex-direction: column;
@@ -600,10 +612,13 @@
 }
 
 .jm-nav__t {
-  font: 600 8.5px/1.1 var(--mono);
-  letter-spacing: 0.06em;
+  /* Plancher typographique de la DA : 10,5 px. Le libellé passe sur deux lignes plutôt que de
+     descendre sous le plancher (il était à 8,5 px, 10 à 15 nœuds par écran). */
+  font: 600 10.5px/1.15 var(--mono);
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .jm-bord {
@@ -614,10 +629,10 @@
   display: flex;
   flex-direction: column;
   gap: 22px;
-  /* La feuille défile quand son contenu dépasse (Réglages, longues listes) : sans cela, le bas
-     de la page était coupé et inaccessible. */
-  overflow-x: hidden;
+  /* La feuille est le seul cadre qui défile : le rogner en `hidden` coupait le bas des pages
+     longues sans barre ni indice — une page de réglages se terminait sur une phrase en l'air. */
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .jm-panneau {
@@ -704,20 +719,26 @@
 }
 
 .jm-drop__bouton {
-  /* En ligne, ce bloc ignorait min-height et son libellé reposait sur la ligne de base : il
-     fallait le passer en flex pour que le texte soit réellement au milieu de la pastille. */
+  /* Bouton en contour de la DA (DA_JEAN_MICHEL § 5) : ni aplat, ni `#fff` en dur — l'encre suit
+     `--line-ink`, qui s'inverse avec le registre. Un `background: var(--ink)` + `color: #fff`
+     donnait « blanc sur crème » (1,17:1) en thème sombre, où `--ink` devient clair. */
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 44px;
   padding: 0 22px;
-  border: 1px solid var(--ink);
+  border: 1.5px solid var(--line-ink);
   border-radius: 999px;
-  background: var(--ink);
-  color: #fff;
+  background: transparent;
+  color: var(--line-ink);
   font: 500 13.5px/1 var(--sans);
   text-align: center;
   cursor: pointer;
+  transition: border-color 160ms var(--ease);
+}
+
+.jm-drop:hover .jm-drop__bouton {
+  border-color: var(--primary);
 }
 
 .jm-drop__formats {
@@ -732,13 +753,18 @@
   .jm-canvas {
     grid-template-columns: 56px minmax(0, 1fr) 332px;
   }
-  .jm-nav__t {
+  .jm-canvas--simple {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .jm-nav__t,
+  .jm-rail__groupe {
     display: none;
   }
 }
 
 @media (max-width: 760px) {
-  .jm-canvas {
+  .jm-canvas,
+  .jm-canvas--simple {
     grid-template-columns: minmax(0, 1fr);
     padding: 12px;
     height: auto;
@@ -1287,15 +1313,26 @@
 
 .jm-visite {
   position: fixed;
-  left: 24px;
+  /* À droite du rail (20 + 104 + 20) : remontée dans la coque de travail, la carte recouvrait la fin
+     de la navigation (Administration, Comptes, Réglages) depuis son ancien bord à 24 px. */
+  left: 144px;
   bottom: 24px;
   z-index: 20;
-  width: 320px;
+  /* 320 px de large + 24 px de marge sortaient du cadre à 320 px de viewport (right = 344). */
+  width: min(320px, calc(100vw - 48px));
   padding: 16px 18px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: 0 10px 26px rgba(20, 22, 26, 0.08);
+}
+
+/* Sous 760 px le rail est masqué : la carte revient au bord. */
+@media (max-width: 760px) {
+  .jm-visite,
+  .jm-lien-visite {
+    left: 24px;
+  }
 }
 
 .jm-visite__compte {
@@ -1326,7 +1363,14 @@
 }
 
 .jm-visite__lien {
-  padding: 0;
+  /* « Passer » mesurait 37 × 12 px : la sortie de secours de la visite était sous la moitié de la
+     cible tactile minimale de la DA (44 px). */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 8px;
   border: 0;
   background: none;
   font: 500 12px/1 var(--sans);
@@ -1338,7 +1382,7 @@
 
 .jm-visite__suivant {
   margin-left: auto;
-  min-height: 34px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--ink);
   border-radius: 4px;
@@ -1355,10 +1399,15 @@
 }
 
 .jm-lien-visite {
-  position: fixed;
-  left: 24px;
-  bottom: 24px;
-  padding: 0;
+  /* En flux, à la fin de la feuille : posé en `fixed` dans le coin bas-gauche, il recouvrait la
+     dernière ligne des réglages — « Revoir la visite » passait par-dessus le texte. */
+  position: static;
+  align-self: flex-start;
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
   border: 0;
   background: none;
   font: 500 11.5px/1 var(--mono);
@@ -1448,7 +1497,7 @@
 .jm-champ input:focus-visible,
 .jm-champ select:focus-visible,
 .jm-champ textarea:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--sage);
   outline-offset: 1px;
 }
 
@@ -1534,7 +1583,7 @@
 }
 
 .jm-auth input:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--sage);
   outline-offset: 1px;
 }
 
@@ -1559,10 +1608,6 @@
 
 /* ---- coque des écrans hérités du back ------------------------------- */
 
-.jm-canvas--simple {
-  grid-template-columns: 104px minmax(0, 1fr);
-}
-
 .jm-canvas--simple .jm-bord {
   overflow-y: auto;
 }
@@ -1576,9 +1621,10 @@
 
 .jm-entete {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 16px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
@@ -1593,19 +1639,25 @@
 
 .jm-entete__compte {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
-  font: 12px/1 var(--sans);
+  gap: 4px 10px;
+  min-width: 0;
+  font: 12px/1.4 var(--sans);
   color: var(--ink2);
 }
 
-.jm-entete__nom {
-  font-weight: 600;
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.jm-entete__nom:hover {
+.jm-entete__sortie {
+  /* Cible de décision : sortie de session, jamais sous 44 px (elle mesurait 12 px de haut). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: 12px/1 var(--sans);
+  color: var(--ink2);
+  cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1617,13 +1669,13 @@
   color: var(--ink4);
 }
 
-.jm-entete__sortie {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: 12px/1 var(--sans);
-  color: var(--ink2);
-  cursor: pointer;
+.jm-entete__nom {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.jm-entete__nom:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1679,12 +1731,14 @@
 }
 
 .jm-seg__compte {
+  /* Compteur : encre `--ink` sur la pastille douce (l'`--amber-ink` de la maquette tombait à
+     2,78:1 sur `--amber-soft` composité), et corps porté au plancher de 12 px. */
   min-width: 18px;
   padding: 1px 5px;
   border-radius: 999px;
   background: var(--amber-soft);
-  color: var(--amber-ink);
-  font: 600 10.5px/1.4 var(--mono);
+  color: var(--ink);
+  font: 600 12px/1.4 var(--mono);
 }
 
 .jm-cv {
@@ -1899,7 +1953,7 @@
 }
 .jmc-groupe li:hover,
 .jmc-groupe li[data-actif] {
-  background: rgba(20, 22, 26, 0.06);
+  background: var(--survol);
 }
 .jmc-conv {
   flex: 1;
@@ -2087,7 +2141,7 @@
   height: 30px;
   border-radius: 50%;
   background: var(--primary);
-  color: #fff;
+  color: var(--primary-ink);
   font: 700 11px/1 var(--mono);
   letter-spacing: 0.02em;
 }
@@ -2122,7 +2176,7 @@
   border-radius: 6px;
 }
 .jmc-etapes summary:hover {
-  background: rgba(20, 22, 26, 0.05);
+  background: var(--survol);
   color: var(--ink2);
 }
 .jmc-etapes ol {
@@ -2244,7 +2298,7 @@
     color 150ms var(--ease);
 }
 .jmc-icone:hover:not(:disabled) {
-  background: rgba(20, 22, 26, 0.07);
+  background: var(--survol);
   color: var(--ink);
 }
 .jmc-icone[aria-pressed="true"] {
@@ -2509,7 +2563,7 @@
   cursor: pointer;
 }
 .jmc-joints button:hover:not(:disabled) {
-  background: rgba(20, 22, 26, 0.08);
+  background: var(--survol);
   color: var(--ink);
 }
 .jmc-saisie__outils {
@@ -2530,14 +2584,14 @@
   border: 0;
   border-radius: 50%;
   background: var(--primary);
-  color: #fff;
+  color: var(--primary-ink);
   cursor: pointer;
   transition:
     background 150ms var(--ease),
     opacity 150ms var(--ease);
 }
 .jmc-envoi:hover:not(:disabled) {
-  background: #7d440b;
+  background: var(--primary-deep);
 }
 .jmc-envoi:disabled {
   background: var(--line);
@@ -2646,7 +2700,8 @@
   gap: 6px;
   border: 2px dashed var(--primary);
   border-radius: 16px;
-  background: rgba(247, 244, 238, 0.92);
+  /* Voile de dépôt : il était en blanc cassé constant, donc crème sur blanc en thème nuit. */
+  background: color-mix(in srgb, var(--canvas) 92%, transparent);
   pointer-events: none;
 }
 .jmc-depot p {
@@ -2793,7 +2848,7 @@
 .jm-form input:focus-visible,
 .jm-form select:focus-visible,
 .jm-form textarea:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--sage);
   outline-offset: 1px;
 }
 
@@ -2886,6 +2941,8 @@
   --skel: #242830;
   --skel-2: #2c313a;
   --line: #333840;
+  --line-ink: #ede6da;
+  --sage: #ffb74d;
   --control: #6c727a;
   --drop: #6c727a;
   --ink: #f2ede4;
@@ -2909,6 +2966,7 @@
   --warm-dim: #8e8779;
   --h-line: rgba(242, 237, 228, 0.14);
   --h-line-strong: rgba(242, 237, 228, 0.26);
+  --survol: rgba(242, 237, 228, 0.1);
 }
 
 [data-theme="dark"] .jm {
@@ -3013,9 +3071,12 @@
 }
 
 .jm-rail__groupe {
-  margin: 2px 4px 4px;
-  font: 600 9.5px/1 var(--mono);
-  letter-spacing: 0.12em;
+  /* Le libellé débordait de 6 px (90 px de contenu pour 84) : « Administration » ne tenait pas à
+     0.12em d'interlettrage. On rentre dans la fourchette 0.06–0.1em de la DA et on remonte le
+     corps au plancher de 10,5 px — les deux ensemble tiennent dans le rail de 104 px. */
+  margin: 2px 0 4px;
+  font: 600 10.5px/1 var(--mono);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink4);
 }
@@ -3304,4 +3365,153 @@
   font-weight: 400;
   font-size: 12px;
   color: var(--ink4);
+}
+
+/* Les fiches de réglages ne doivent jamais être rognées : un enfant de grille ou de flex a un
+   min-width automatique qui déborde, et `overflow: hidden` coupait alors le texte sans prévenir. */
+.jm-fiches,
+.jm-fiche,
+.jm-fiche__corps,
+.jm-form,
+.jm-form > * {
+  min-width: 0;
+}
+
+.jm-fiche__aide,
+.jm-form label,
+.jm-form p,
+.jm-fiche__titre {
+  overflow-wrap: anywhere;
+}
+
+/* Si un contenu reste plus large que la feuille, on le fait défiler plutôt que le masquer :
+   un rognage silencieux se voit à peine, une barre de défilement se voit. */
+.jm-canvas--simple .jm-bord {
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+/* ---- fenêtres étroites (postes à mise à l'échelle 125–150 %) ---------
+   À trois colonnes, une fenêtre de 900 px de large ne laisse que 443 px à la feuille : le texte
+   des fiches se retrouve rogné. Sous 1 100 px, le panneau de commandes s'efface — c'est une aide,
+   pas le contenu — et la feuille récupère la place. Sous 760 px, le rail passe à l'horizontale. */
+@media (max-width: 1100px) {
+  .jm-canvas {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+
+  .jm-panneau,
+  .jm-pastilleflottante {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .jm-canvas {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .jm-rail {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    margin-top: 0;
+  }
+
+  .jm-nav {
+    flex: 0 0 auto;
+  }
+}
+
+/* ---- fenêtre de bureau : plein cadre, sans défilement de page ---------
+   Une application de bureau ne fait pas défiler sa fenêtre : seule la feuille défile. Sans cela,
+   la barre du navigateur apparaît dès qu'un écran dépasse de quelques pixels, et tout l'écran
+   se décale au moindre mouvement. */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+}
+
+.jm {
+  height: 100%;
+  overflow: hidden;
+}
+
+.jm-canvas {
+  height: 100%; /* remplace 100vh : la fenêtre, pas la vue */
+  min-height: 0;
+}
+
+.jm-canvas > * {
+  min-height: 0;
+}
+
+/* Les écrans qui ne sont pas dans la coque (seuil de connexion) gardent leur propre défilement. */
+.jm-seuil {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Rien ne doit être rogné : on préfère un retour à la ligne à une coupure silencieuse. */
+.jm-bord,
+.jm-bord * {
+  min-width: 0;
+}
+
+.jm-bord {
+  overflow-wrap: anywhere;
+}
+
+.jm-form label,
+.jm-form p,
+.jm-form legend,
+.jm-fiche__aide,
+.jm-fiche__titre {
+  white-space: normal;
+}
+
+.jm-cv__reglages,
+.jm-fiche__corps {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+
+/* ---- dictée du chat : bouton micro et minuterie ---------------------- */
+
+.jmc-saisie__outils button[data-dictee="actif"] {
+  color: var(--primary);
+  background: var(--primary-soft, rgb(154 85 16 / 12%));
+  border-color: var(--primary);
+}
+
+.jmc-saisie__outils button[data-dictee="erreur"] {
+  color: var(--danger, #b3261e);
+}
+
+.jmc-dictee {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 10.5px/1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink2);
+}
+
+.jmc-dictee button {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font: inherit;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }

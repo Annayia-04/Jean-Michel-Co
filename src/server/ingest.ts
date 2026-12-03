@@ -1,3 +1,4 @@
+import { exigerRh } from "../lib/fonctions-coupees";
 import { max } from "drizzle-orm";
 import { anonymize } from "../lib/anonymize";
 import { CV_FORMATS_LABEL, MAX_FILE_MB, candidateCode } from "../lib/candidate-types";
@@ -31,6 +32,7 @@ type IngestInput = {
 // Traitement commun à un CV reçu (dépôt manuel ou Gmail) : contrôles, extraction du texte,
 // anonymisation, enregistrement « à relire » et trace dans l'historique.
 export async function ingestCv(input: IngestInput): Promise<IngestResult> {
+  exigerRh();
   const { campaignId, fileName, bytes, source } = input;
   if (bytes.byteLength > MAX_FILE_BYTES) {
     return { fileName, ok: false, message: `Fichier trop lourd (${MAX_FILE_MB} Mo maximum).` };

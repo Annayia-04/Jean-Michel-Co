@@ -8,16 +8,30 @@ import { anonymize, findLeaks } from "../src/lib/anonymize";
 import { readDocument as readCv } from "../src/server/ocr";
 
 type Sensible = { valeur: string; categorie: string; politique: string };
-type Doc = { fichier: string; type: string; format: string; sensibles: Sensible[]; aGarder: string[] };
+type Doc = {
+  fichier: string;
+  type: string;
+  format: string;
+  sensibles: Sensible[];
+  aGarder: string[];
+};
 
 const ROOT = join(import.meta.dirname, "..", "corpus-fictif");
 const details = process.argv.includes("--details");
 const norm = (s: string) =>
-  s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’]/g, "'").replace(/\s+/g, " ").toLowerCase().trim();
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[’]/g, "'")
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .trim();
 // Catégories qui ne sont pas du texte (images, propriétés du fichier) : vérifiées ailleurs.
 const HORS_TEXTE = new Set(["metadonnee", "signature", "logo"]);
 
-const verite = JSON.parse(await readFile(join(ROOT, "verite-terrain.json"), "utf8")) as { documents: Doc[] };
+const verite = JSON.parse(await readFile(join(ROOT, "verite-terrain.json"), "utf8")) as {
+  documents: Doc[];
+};
 const filtre = process.argv.find((a) => a.startsWith("--type="))?.slice(7);
 let totalAttendu = 0;
 let totalMasque = 0;
@@ -56,11 +70,14 @@ for (const doc of verite.documents.filter((d) => !filtre || d.type === filtre)) 
     .filter((s) => s.politique === "a_decider" && original.includes(norm(s.valeur)))
     .map((s) => `${s.valeur} : ${masque.includes(norm(s.valeur)) ? "en clair" : "masqué"}`);
 
-  console.log(`  Masqués : ${ok}/${attendu}  |  éléments masqués par l'outil : ${anon.items.length}`);
+  console.log(
+    `  Masqués : ${ok}/${attendu}  |  éléments masqués par l'outil : ${anon.items.length}`,
+  );
   if (fuites.length) console.log(`  FUITES : ${fuites.join(" ; ")}`);
   if (garde.length) console.log(`  Masqués à tort : ${garde.join(" ; ")}`);
   if (aDecider.length) console.log(`  À décider : ${aDecider.join(" ; ")}`);
-  if (absents.length) console.log(`  Hors du texte (fichier ou métadonnées) : ${absents.join(" ; ")}`);
+  if (absents.length)
+    console.log(`  Hors du texte (fichier ou métadonnées) : ${absents.join(" ; ")}`);
   const leaks = findLeaks(anon.masked, anon.items);
   if (leaks.length) console.log(`  Contrôle findLeaks : ${leaks.join(" ; ")}`);
   if (details) console.log(`  --- texte envoyé ---\n${anon.masked.replace(/^/gm, "  | ")}`);

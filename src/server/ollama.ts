@@ -23,8 +23,8 @@ export type ModelProgress = {
 
 const STATUS_LABELS: Record<string, string> = {
   "pulling manifest": "Lecture du manifeste",
-  "pulling": "Téléchargement du modèle",
-  "downloading": "Téléchargement du modèle",
+  pulling: "Téléchargement du modèle",
+  downloading: "Téléchargement du modèle",
   "verifying sha256 digest": "Vérification de l'intégrité",
   "writing manifest": "Enregistrement",
   "removing any unused layers": "Nettoyage des anciennes couches",

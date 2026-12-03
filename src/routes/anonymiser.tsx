@@ -13,8 +13,10 @@ import {
   isCvFile,
 } from "@/lib/candidate-types";
 import { confierFichier } from "@/lib/depot";
+import { ESPACE_RH_ACTIF } from "@/lib/fonctions-coupees";
 import { DOC_TYPES, FOLDER_LABELS, SAS_ACCEPT, SAS_FORMATS_LABEL } from "@/lib/sas";
 import { campaignAxes, summarizeAxes } from "@/lib/scoring";
+import { promesseDepot } from "@/lib/sas";
 
 // Écran 3 de la maquette V2 : « Anonymiser ». C'est désormais le seul point d'entrée des
 // documents — il a absorbé `/import`, qui proposait le même geste pour les CV.
@@ -40,7 +42,7 @@ export const Route = createFileRoute("/anonymiser")({
       {
         name: "description",
         content:
-          "Déposez un contrat, un devis ou des CV : les noms sont masqués avant toute lecture, sur cet ordinateur.",
+          "Déposez un contrat, un devis ou un CV : il est pseudonymisé sur cet ordinateur (noms remplacés par des étiquettes) avant toute lecture par une IA.",
       },
     ],
   }),
@@ -72,7 +74,10 @@ const CLE_TRAITEMENT = "import-traitement";
 
 function traitementsEnregistres(): Record<string, TraitementId> {
   try {
-    const sauve = JSON.parse(localStorage.getItem(CLE_TRAITEMENT) ?? "{}") as Record<string, string>;
+    const sauve = JSON.parse(localStorage.getItem(CLE_TRAITEMENT) ?? "{}") as Record<
+      string,
+      string
+    >;
     return Object.fromEntries(
       Object.entries(sauve).filter((e): e is [string, TraitementId] =>
         TRAITEMENTS.some((t) => t.id === e[1]),
@@ -85,6 +90,7 @@ function traitementsEnregistres(): Record<string, TraitementId> {
 
 function Anonymiser() {
   const { documents, campaigns, pending } = Route.useLoaderData();
+  const { iaLocale } = Route.useRouteContext();
   const navigate = useNavigate();
   const router = useRouter();
 
@@ -188,7 +194,9 @@ function Anonymiser() {
     }
   }
 
-  const enCv = mode === "cv";
+  // Espace RH masqué (lot L4) : le dépôt de CV par campagne n'est pas proposé ; un CV passe
+  // par « Un document », comme les autres.
+  const enCv = ESPACE_RH_ACTIF && mode === "cv";
 
   return (
     <Coque
@@ -236,28 +244,30 @@ function Anonymiser() {
         Espace de travail <span>· glissez un fichier n'importe où</span>
       </p>
 
-      <div className="jm-seg" role="tablist" aria-label="Ce que vous déposez">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={!enCv}
-          className="jm-seg__item"
-          data-actif={!enCv}
-          onClick={() => setMode("document")}
-        >
-          Un document
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={enCv}
-          className="jm-seg__item"
-          data-actif={enCv}
-          onClick={() => setMode("cv")}
-        >
-          Des CV <span className="jm-seg__compte">{aRelire.length}</span>
-        </button>
-      </div>
+      {ESPACE_RH_ACTIF && (
+        <div className="jm-seg" role="tablist" aria-label="Ce que vous déposez">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!enCv}
+            className="jm-seg__item"
+            data-actif={!enCv}
+            onClick={() => setMode("document")}
+          >
+            Un document
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={enCv}
+            className="jm-seg__item"
+            data-actif={enCv}
+            onClick={() => setMode("cv")}
+          >
+            Des CV <span className="jm-seg__compte">{aRelire.length}</span>
+          </button>
+        </div>
+      )}
 
       {enCv ? (
         <section className="jm-cv" aria-labelledby="cv-titre">
@@ -436,9 +446,7 @@ function Anonymiser() {
             </svg>
           </span>
           <p className="jm-drop__titre">Déposez un PDF, un Word, un scan ou une photo</p>
-          <p className="jm-drop__sous">
-            Vos noms sont masqués, la lecture se fait ici. Rien ne part sur le réseau.
-          </p>
+          <p className="jm-drop__sous">{promesseDepot(iaLocale)}</p>
           <span className="jm-drop__bouton">Parcourir les fichiers</span>
           <p className="jm-drop__formats">
             {SAS_FORMATS_LABEL} · {MAX_FILE_MB} Mo max
@@ -452,7 +460,7 @@ function Anonymiser() {
         </p>
       ) : null}
 
-      {!enCv && aRelire.length > 0 ? (
+      {ESPACE_RH_ACTIF && !enCv && aRelire.length > 0 ? (
         <p className="jm-cv__aide">
           {aRelire.length} CV attendent une relecture.{" "}
           <button type="button" className="jm-lien" onClick={() => setMode("cv")}>

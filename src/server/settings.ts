@@ -95,13 +95,14 @@ function parse(map: Record<string, Raw>): StoredSettings {
       aiContext: str(o["aiContext"], DEFAULT_AI_CONTEXT),
     },
     ia: {
-      // Sans réglage enregistré : OpenAI, comme avant l'arrivée du mode local.
+      // Sans réglage enregistré : le modèle local, rien ne sort du poste (décision A2, lot L3 de
+      // l'audit). Envoyer à un service externe reste un choix explicite dans les Paramètres.
       provider: aiProviders.includes(ia["provider"] as AiProvider)
         ? (ia["provider"] as AiProvider)
-        : "openai",
+        : "ollama",
       assistantProvider: aiProviders.includes(ia["assistantProvider"] as AiProvider)
         ? (ia["assistantProvider"] as AiProvider)
-        : "openai",
+        : "ollama",
       model: str(ia["model"], process.env["OPENAI_MODEL"] || DEFAULT_MODEL),
       apiKey: secret(ia["apiKey"]),
       ollamaUrl:

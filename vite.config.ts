@@ -23,7 +23,7 @@ for (const [key, value] of Object.entries(
 )) {
   // Un fichier écrit par Windows PowerShell 5.1 (Out-File -Encoding utf8) commence par un caractère
   // invisible (BOM), collé au nom de la première variable : on le retire.
-  process.env[key.replace(/^﻿/, "")] ??= value;
+  process.env[key.replace(/^\uFEFF/, "")] ??= value;
 }
 
 // Quand vite.config.ts ou un fichier .env change, Vite recrée son serveur dans le même processus,
@@ -58,10 +58,10 @@ export default defineConfig({
     optimizeDeps: { exclude: ["@napi-rs/canvas", "tesseract.js", "@tesseract.js-data/fra"] },
   },
   // L'outil s'installe et tourne sur le PC de l'utilisatrice (base embarquée, OCR natif) :
-  // serveur Node local plutôt que la cible Cloudflare par défaut de Lovable. Sur Vercel (variable
-  // VERCEL fournie pendant la construction) : format Vercel, pour la démo en ligne.
+  // serveur Node local plutôt que la cible Cloudflare par défaut de Lovable. Aucun format en
+  // ligne : le mode en ligne n'est prévu qu'en V3 (décision A3).
   nitro: {
-    preset: process.env["VERCEL"] ? "vercel" : "node-server",
+    preset: "node-server",
     // L'OCR lit des fichiers à côté de son code (script du « worker », modèle français) : ces
     // paquets sont copiés tels quels au lieu d'être fondus dans le code serveur.
     // Option transmise telle quelle à Nitro par la configuration Lovable, mais absente de son type.

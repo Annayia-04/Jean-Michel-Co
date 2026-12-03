@@ -2,6 +2,12 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { verifierEnvironnement } from "./server/garde-environnement";
+import { verifierRequetePoste } from "./server/garde-poste";
+
+// Mode en ligne coupé (décision A3) : un environnement refusé arrête le serveur dès son chargement,
+// avec un message clair, plutôt que de laisser partir les données vers une base distante.
+verifierEnvironnement();
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -46,6 +52,9 @@ function isH3SwallowedErrorBody(body: string): boolean {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    // Application de bureau : jeton du poste et adresse locale exigés (voir garde-poste.ts).
+    const refusPoste = verifierRequetePoste(request);
+    if (refusPoste) return refusPoste;
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

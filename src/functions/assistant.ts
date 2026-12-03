@@ -13,6 +13,7 @@ import {
   setFeedback,
 } from "@/server/assistant";
 import { getTask } from "@/server/assistant-tasks";
+import { personneEtSession } from "@/server/auth";
 import { requireUser } from "./auth";
 
 // Assistant intégré : trois temps, chacun déclenché par la personne.
@@ -41,19 +42,28 @@ export const assistantPrepare = createServerFn({ method: "POST" })
         .max(50)
         .default([]),
       documentIds: z.array(z.string().uuid()).max(10, "10 documents joints au plus.").default([]),
+      // Mots signalés que la personne a confirmés « pas confidentiels », un par un.
+      motsVerifies: z.array(z.string().trim().min(2).max(200)).max(50).default([]),
     }),
   )
-  .handler(({ data, context }) =>
-    prepareRequest(data.text, context.user.id, data.conversationId, data.manual, data.documentIds),
+  .handler(async ({ data }) =>
+    prepareRequest(
+      data.text,
+      await personneEtSession(),
+      data.conversationId,
+      data.manual,
+      data.documentIds,
+      data.motsVerifies,
+    ),
   );
 
 export const assistantRun = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ approvalId: z.string().uuid() }))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data }) => {
     const debut = Date.now();
     try {
-      return await runAssistant(data.approvalId, context.user.id);
+      return await runAssistant(data.approvalId, await personneEtSession());
     } catch (error) {
       // Trace pour diagnostiquer un échec : durée et cause seulement. Les messages d'erreur de
       // l'assistant ne contiennent ni nom ni texte de document (comptes, causes techniques).

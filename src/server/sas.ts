@@ -19,15 +19,25 @@ import {
   type SasGroup,
   type SasPreview,
 } from "../lib/sas";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql, isNotNull } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { campaigns, criteria, sasAnswers, sasDocuments, user } from "./db/schema";
-import { generateText } from "./llm";
+import {
+  creerRegistre,
+  empreinteTexte,
+  envoyerApprouve,
+  verifierDestination,
+  verifierVersions,
+  type Personne,
+  type Registre,
+} from "./approbation";
+import { destinationIa, generateText } from "./llm";
 import { purgeExpired } from "./purge";
 import { loadTable, updateTable } from "./correspondance";
 import { dataDir } from "./data-dir";
 import { UnsupportedFormatError } from "./documents";
 import { readDocument } from "./ocr";
+import { controlerSortie, suspectWords } from "./controle-sortie";
 
 // Sas : le document d'origine n'est jamais écrit sur le disque. Son texte reste en mémoire le
 // temps de la relecture (2 heures au plus), puis il est oublié dès la validation. Seuls la table
@@ -46,12 +56,29 @@ type Pending = {
 };
 
 const TTL_MS = 2 * 3_600_000;
+// Dépôts en mémoire bornés (directive § 5.7) : au-delà, les plus anciens sont oubliés (il suffit
+// de redéposer). Évite qu'une série de dépôts abandonnés remplisse la mémoire du poste.
+const MAX_DEPOTS = 40;
+const MAX_OCTETS_DEPOTS = 300 * 1024 * 1024;
 const g = globalThis as unknown as { __oreegamiSas?: Map<string, Pending> };
 const pending = (g.__oreegamiSas ??= new Map());
 
 function sweep() {
   const now = Date.now();
   for (const [id, p] of pending) if (now - p.createdAt > TTL_MS) pending.delete(id);
+}
+
+function faireDeLaPlace(octetsEntrants: number) {
+  const parAge = [...pending.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt);
+  let octets = parAge.reduce((n, [, p]) => n + p.bytes.length, 0);
+  while (
+    parAge.length &&
+    (parAge.length >= MAX_DEPOTS || octets + octetsEntrants > MAX_OCTETS_DEPOTS)
+  ) {
+    const [id, p] = parAge.shift()!;
+    pending.delete(id);
+    octets -= p.bytes.length;
+  }
 }
 
 function get(id: string) {
@@ -65,51 +92,17 @@ export type ReviewChoices = {
   keep: string[];
   manual: { kind: Kind; value: string }[];
   docType?: DocType | undefined;
+  // Mots à vérifier confirmés « non confidentiels » pendant la relecture. Tant qu'un mot à vérifier
+  // n'est ni masqué ni confirmé, la validation est refusée (lot L1 de l'audit, E1).
+  dismissed?: string[] | undefined;
 };
 
 function options(p: Pending, choices: ReviewChoices): PseudonymizeOptions {
   return { fileName: p.fileName, metaAuthor: p.author, keep: choices.keep, manual: choices.manual };
 }
 
-// Mots qui ressemblent à un nom propre (majuscule) sans avoir été étiquetés : c'est là que se
-// cachent les oublis. La relecture les montre pour un contrôle d'un coup d'œil.
-const COMMON = new Set(
-  (
-    "article articles annexe page paraphes madame monsieur président présidente directeur directrice gérant gérante " +
-    "salarié salariée salariés employeur employeuse société client cliente assuré assureur courtier contrat avenant " +
-    "devis facture total montant date fait lu approuvé bon accord désignation qté conditions prime franchise " +
-    "lundi mardi mercredi jeudi vendredi samedi dimanche janvier février mars avril mai juin juillet août septembre " +
-    "octobre novembre décembre code convention urssaf idcc tva ht ttc rcs siret siren iban cdi cdd bts bac pack office " +
-    "excel word crm adv bat led pdf france français française europe euros entre et ci-après"
-  )
-    .split(" ")
-    .map(normalize),
-);
-
-export function suspectWords(labeled: string, keep: string[]) {
-  const kept = new Set(keep.map(normalize));
-  const lower = new Set((labeled.match(/\p{Ll}[\p{L}'’-]+/gu) ?? []).map(normalize));
-  const found = new Map<string, number>();
-  for (const m of labeled.matchAll(/(?<![\p{L}[_])\p{Lu}[\p{L}'’-]{2,}(?:[ \t]+\p{Lu}[\p{L}'’-]{2,})*/gu)) {
-    const word = m[0];
-    const at = m.index ?? 0;
-    const before = labeled.slice(Math.max(0, at - 3), at);
-    const lineStart = labeled.lastIndexOf("\n", at) + 1;
-    const lineEnd = labeled.indexOf("\n", at);
-    const line = labeled.slice(lineStart, lineEnd < 0 ? undefined : lineEnd).trim();
-    // Début de phrase, de ligne, de puce ou d'élément de liste : une majuscule normale.
-    if (/(^|[.!?:»"(|•–-]\s*|\n\s*)$/.test(before) && !word.includes(" ")) continue;
-    // Titres : « Article 9 - Confidentialité », ou longue ligne entièrement en majuscules (un nom
-    // d'entreprise en majuscules, plus court, reste signalé).
-    const isTitle = line === line.toUpperCase() && line.split(/\s+/).length >= 4;
-    if (/^(?:article|titre|chapitre|annexe)\s+\d+/i.test(line) || isTitle) continue;
-    const key = normalize(word);
-    if (kept.has(key) || COMMON.has(key) || lower.has(key)) continue;
-    if (key.split(" ").every((w) => COMMON.has(w) || lower.has(w))) continue;
-    found.set(word, (found.get(word) ?? 0) + 1);
-  }
-  return [...found.keys()].slice(0, 30);
-}
+// Mots à vérifier : calculés par le contrôle commun de sortie (controle-sortie.ts).
+export { suspectWords };
 
 function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoices): SasPreview {
   const res = pseudonymize(p.text, table, options(p, choices));
@@ -127,12 +120,17 @@ function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoic
   const byLabel = new Map<string, SasGroup>();
   for (const r of res.replacements) {
     const base = r.label.replace(/_NOM$/, "");
-    const group =
-      byLabel.get(base) ??
-      { label: base, kind: r.kind, originals: [], count: 0, occurrences: [] };
+    const group = byLabel.get(base) ?? {
+      label: base,
+      kind: r.kind,
+      originals: [],
+      count: 0,
+      occurrences: [],
+    };
     group.count++;
     const shown = r.original.replace(/\s+/g, " ").trim();
-    if (!group.originals.some((o) => normalize(o) === normalize(shown))) group.originals.push(shown);
+    if (!group.originals.some((o) => normalize(o) === normalize(shown)))
+      group.originals.push(shown);
     if (group.occurrences.length < MAX_OCCURRENCES) {
       group.occurrences.push({
         start: r.start,
@@ -153,7 +151,7 @@ function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoic
     author: p.author,
     labeledText: res.text,
     groups,
-    suspects: suspectWords(res.text, choices.keep),
+    suspects: suspectWords(res.text, [...choices.keep, ...(choices.dismissed ?? [])]),
     leaks: res.leaks,
     ocr: p.ocr,
     truncated: p.truncated,
@@ -165,10 +163,15 @@ function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoic
 async function findSameName(fileName: string) {
   const db = await getDb();
   const [row] = await db
-    .select({ count: sql<number>`count(*)::int`, lastAt: sql<string | null>`max(${sasDocuments.createdAt})::text` })
+    .select({
+      count: sql<number>`count(*)::int`,
+      lastAt: sql<string | null>`max(${sasDocuments.createdAt})::text`,
+    })
     .from(sasDocuments)
     .where(and(eq(sasDocuments.fileName, fileName), isNull(sasDocuments.deletedAt)));
-  return row && row.count > 0 && row.lastAt ? { count: row.count, lastAt: new Date(row.lastAt).toISOString() } : null;
+  return row && row.count > 0 && row.lastAt
+    ? { count: row.count, lastAt: new Date(row.lastAt).toISOString() }
+    : null;
 }
 
 export async function receiveDocument(fileName: string, bytes: Uint8Array) {
@@ -177,7 +180,9 @@ export async function receiveDocument(fileName: string, bytes: Uint8Array) {
     doc = await readDocument(bytes);
   } catch (error) {
     if (error instanceof UnsupportedFormatError) {
-      throw new Error("Format non pris en charge : PDF, Word (.docx, .doc), LibreOffice (.odt) ou photo (JPEG, PNG).");
+      throw new Error(
+        "Format non pris en charge : PDF, Word (.docx, .doc), LibreOffice (.odt) ou photo (JPEG, PNG).",
+      );
     }
     console.error("Sas : lecture impossible", error);
     throw new Error("Fichier illisible ou protégé par un mot de passe.");
@@ -200,6 +205,7 @@ export async function receiveDocument(fileName: string, bytes: Uint8Array) {
     duplicate: await findSameName(fileName),
   };
   sweep();
+  faireDeLaPlace(p.bytes.length);
   pending.set(id, p);
   // Aperçu sur une copie de la table : rien n'est enregistré avant la validation.
   return buildPreview(id, p, structuredClone(await loadTable()), { keep: [], manual: [] });
@@ -219,7 +225,14 @@ async function saveReviewed(id: string, choices: ReviewChoices, userId: string) 
   const preview = await updateTable((table) => {
     const result = buildPreview(id, p, table, choices);
     if (result.leaks.length) {
-      throw new Error(`Données encore visibles : ${result.leaks.join(", ")}. Masquez-les avant de valider.`);
+      throw new Error(
+        `Données encore visibles : ${result.leaks.join(", ")}. Masquez-les avant de valider.`,
+      );
+    }
+    if (result.suspects.length) {
+      throw new Error(
+        `Mots à vérifier non traités : ${result.suspects.join(", ")}. Masquez-les, ou confirmez qu'ils ne sont pas confidentiels, avant de valider.`,
+      );
     }
     return result;
   });
@@ -305,7 +318,11 @@ export async function listStoredDocuments() {
 export async function storedForAi(id: string) {
   const db = await getDb();
   const [row] = await db
-    .select({ labeledText: sasDocuments.labeledText, docType: sasDocuments.docType, fileName: sasDocuments.fileName })
+    .select({
+      labeledText: sasDocuments.labeledText,
+      docType: sasDocuments.docType,
+      fileName: sasDocuments.fileName,
+    })
     .from(sasDocuments)
     .where(and(eq(sasDocuments.id, id), isNull(sasDocuments.deletedAt)));
   if (!row) throw new Error("Document introuvable (ou dans la corbeille).");
@@ -317,7 +334,12 @@ export async function storedForAi(id: string) {
 export async function campaignBrief(campaignId: string) {
   const db = await getDb();
   const [c] = await db
-    .select({ title: campaigns.title, team: campaigns.team, location: campaigns.location, scoreAxes: campaigns.scoreAxes })
+    .select({
+      title: campaigns.title,
+      team: campaigns.team,
+      location: campaigns.location,
+      scoreAxes: campaigns.scoreAxes,
+    })
     .from(campaigns)
     .where(and(eq(campaigns.id, campaignId), isNull(campaigns.deletedAt)));
   if (!c) throw new Error("Campagne introuvable.");
@@ -328,8 +350,18 @@ export async function campaignBrief(campaignId: string) {
     .orderBy(asc(criteria.position));
   const lines = [
     `Poste : ${c.title}${c.team ? ` (${c.team})` : ""}${c.location ? `, ${c.location}` : ""}.`,
-    ...(list.length ? ["Critères :", ...list.map((x) => `- ${x.label} : ${x.value}${x.eliminatory ? " (éliminatoire)" : ""}`)] : []),
-    ...(c.scoreAxes.length ? ["Points à évaluer :", ...c.scoreAxes.map((a) => `- ${a.label} (${a.weight} %) : ${a.description}`)] : []),
+    ...(list.length
+      ? [
+          "Critères :",
+          ...list.map((x) => `- ${x.label} : ${x.value}${x.eliminatory ? " (éliminatoire)" : ""}`),
+        ]
+      : []),
+    ...(c.scoreAxes.length
+      ? [
+          "Points à évaluer :",
+          ...c.scoreAxes.map((a) => `- ${a.label} (${a.weight} %) : ${a.description}`),
+        ]
+      : []),
   ];
   return { title: c.title, brief: lines.join("\n") };
 }
@@ -357,12 +389,57 @@ export async function addStoredToCampaign(documentId: string, campaignId: string
 // Classement corrigé à la main (document rangé dans le mauvais dossier).
 export async function moveStoredDocument(id: string, docType: DocType) {
   const db = await getDb();
-  await db.update(sasDocuments).set({ docType }).where(and(eq(sasDocuments.id, id), isNull(sasDocuments.deletedAt)));
+  await db
+    .update(sasDocuments)
+    .set({ docType })
+    .where(and(eq(sasDocuments.id, id), isNull(sasDocuments.deletedAt)));
 }
 
 export async function trashStoredDocument(id: string) {
   const db = await getDb();
   await db.update(sasDocuments).set({ deletedAt: new Date() }).where(eq(sasDocuments.id, id));
+}
+
+// Corbeille (lot L9) : documents mis à la corbeille, restaurables. Le nom du fichier ne sert qu'à
+// l'affichage sur ce poste ; il ne part jamais vers l'IA.
+export async function listTrashedDocuments() {
+  const db = await getDb();
+  const rows = await db
+    .select({
+      id: sasDocuments.id,
+      fileName: sasDocuments.fileName,
+      docType: sasDocuments.docType,
+      deletedAt: sasDocuments.deletedAt,
+    })
+    .from(sasDocuments)
+    .where(isNotNull(sasDocuments.deletedAt))
+    .orderBy(desc(sasDocuments.deletedAt))
+    .limit(500);
+  return rows.map((r) => ({
+    ...r,
+    docType: isDocType(r.docType) ? r.docType : ("autre" as DocType),
+    deletedAt: r.deletedAt?.toISOString() ?? "",
+  }));
+}
+
+export async function restoreStoredDocument(id: string) {
+  const db = await getDb();
+  const rows = await db
+    .update(sasDocuments)
+    .set({ deletedAt: null })
+    .where(and(eq(sasDocuments.id, id), isNotNull(sasDocuments.deletedAt)))
+    .returning({ id: sasDocuments.id });
+  if (!rows.length) throw new Error("Document introuvable dans la corbeille.");
+}
+
+// Suppression définitive, seulement depuis la corbeille et à la demande de la personne.
+export async function deleteStoredDocumentForever(id: string) {
+  const db = await getDb();
+  const rows = await db
+    .delete(sasDocuments)
+    .where(and(eq(sasDocuments.id, id), isNotNull(sasDocuments.deletedAt)))
+    .returning({ id: sasDocuments.id });
+  if (!rows.length) throw new Error("Document introuvable dans la corbeille.");
 }
 
 // Nouveau document (avenant, contrat pour un autre salarié) : valeur actuelle de chaque étiquette
@@ -376,7 +453,13 @@ export async function labelValues(text: string) {
     const base = label.replace(/_NOM$/, "");
     const entry = table.entries.find((e) => e.label === base);
     if (!entry) return [];
-    return [{ label, kind: entry.kind, value: label.endsWith("_NOM") ? (entry.surname ?? entry.value) : entry.value }];
+    return [
+      {
+        label,
+        kind: entry.kind,
+        value: label.endsWith("_NOM") ? (entry.surname ?? entry.value) : entry.value,
+      },
+    ];
   });
 }
 
@@ -389,7 +472,12 @@ Reprends-les exactement telles quelles dans ta réponse, sans jamais chercher à
 Réponds en français, de façon claire et structurée (titres, listes), sans tableau Markdown.`;
 
 // Réponse conservée avec le document (telle qu'échangée avec l'IA, donc étiquetée).
-export async function saveAnswer(documentId: string, request: string, answerLabeled: string, userId: string) {
+export async function saveAnswer(
+  documentId: string,
+  request: string,
+  answerLabeled: string,
+  userId: string,
+) {
   const db = await getDb();
   const [doc] = await db
     .select({ id: sasDocuments.id })
@@ -424,22 +512,89 @@ export async function listAnswers(documentId: string) {
   }));
 }
 
-export async function askAi(labeledText: string, request: string, documentId?: string, userId?: string) {
-  const table = await loadTable();
-  const leaks = findLeaks(labeledText, table);
-  if (leaks.length) {
-    throw new Error(`Envoi bloqué : données visibles dans le texte (${leaks.join(", ")}). Revalidez le document.`);
-  }
-  // OpenAI (clé des Paramètres) ou modèle Mistral local, selon le réglage.
-  const answer = await generateText({
+// Contrôle commun avant tout envoi (à l'IA ou copié pour Claude) : document et demande.
+// Le document a été relu (mots à vérifier traités à la validation) ; la demande, saisie librement,
+// est contrôlée ici, mots à vérifier compris, sauf ceux que la personne a confirmés.
+export async function controlerEnvoiSas(
+  labeledText: string,
+  request: string,
+  motsVerifies: string[] = [],
+) {
+  await controlerSortie([
+    { nom: "Le document", texte: labeledText },
+    { nom: "La demande", texte: request, verifierMots: true, motsAcceptes: motsVerifies },
+  ]);
+}
+
+// Approbation d'envoi (lot L2 de l'audit, directive du 3 décembre § 5.2), voir approbation.ts :
+// 1. prepareAsk relit la version validée enregistrée, la contrôle, construit le message EXACT qui
+//    partira (consignes + demande + texte étiqueté), fige la destination (fournisseur et modèle) et
+//    renvoie tout ce contenu à la personne, avec un jeton lié à sa session, à usage unique ;
+// 2. askAi, sur confirmation, consomme le jeton, vérifie que le document n'a pas changé de version
+//    et que la destination est la même, refait le contrôle commun puis envoie ce contenu-là.
+const ga = globalThis as unknown as { __jmRegistreSas?: Registre };
+const registre = (ga.__jmRegistreSas ??= creerRegistre({ ttlMs: 15 * 60_000 }));
+
+export async function prepareAsk(
+  documentId: string,
+  request: string,
+  motsVerifies: string[],
+  qui: Personne,
+) {
+  const doc = await storedForAi(documentId);
+  await controlerEnvoiSas(doc.labeledText, request, motsVerifies);
+  const destination = await destinationIa();
+  const envoi = registre.preparer(qui, {
+    origine: `sas:${documentId}`,
     system: SYSTEM_PROMPT,
-    user: buildClaudeMessage(request, labeledText),
-    timeoutMs: 180_000,
-    maxRetries: 1,
+    user: buildClaudeMessage(request, doc.labeledText),
+    documents: [{ id: documentId, empreinte: empreinteTexte(doc.labeledText) }],
+    destination,
+    canaux: [{ nom: "La demande", texte: request, verifierMots: true, motsAcceptes: motsVerifies }],
   });
+  return {
+    approvalId: envoi.id,
+    destination: destination.libelle,
+    horsDuPoste: destination.horsDuPoste,
+    request,
+    // Contenu complet qui partira, tel quel : consignes et message (demande + texte étiqueté).
+    consignes: envoi.system,
+    message: envoi.user,
+    caracteres: envoi.system.length + envoi.user.length,
+    expireLe: new Date(envoi.expireLe).toISOString(),
+  };
+}
+
+export async function askAi(approvalId: string, qui: Personne) {
+  const envoi = registre.consommer(approvalId, qui);
+  const documentId = envoi.documents[0]!.id;
+  const actuel = await storedForAi(documentId).catch(() => null);
+  verifierVersions(
+    envoi,
+    new Map([[documentId, actuel ? empreinteTexte(actuel.labeledText) : null]]),
+  );
+  verifierDestination(envoi, await destinationIa(envoi.destination.provider));
+  const answer = await envoyerApprouve(envoi, await loadTable(), (e) =>
+    generateText({
+      system: e.system,
+      user: e.user,
+      timeoutMs: 180_000,
+      maxRetries: 1,
+      provider: e.destination.provider,
+      model: e.destination.modele,
+    }),
+  );
   if (!answer) throw new Error("Réponse vide de l'IA : réessayez.");
-  if (documentId && userId) await saveAnswer(documentId, request, answer, userId);
+  const request = envoi.canaux[0]?.texte ?? "";
+  await saveAnswer(documentId, request, answer, qui.userId);
   return { answer, ...(await restoreAnswer(answer)) };
+}
+
+// Copier-coller vers son propre Claude : texte relu depuis la version validée, même contrôle.
+export async function copyForClaude(documentId: string, request: string, motsVerifies: string[]) {
+  const doc = await storedForAi(documentId);
+  await controlerEnvoiSas(doc.labeledText, request, motsVerifies);
+  return { message: buildClaudeMessage(request, doc.labeledText) };
 }
 
 // Restauration de la réponse de l'IA : étiquettes reconnues remplacées, inconnues signalées.
@@ -447,8 +602,8 @@ export async function restoreAnswer(text: string) {
   const table = await loadTable();
   const restored = restore(text, table);
   const known = new Set(table.entries.map((e) => e.label));
-  const labels = [...new Set(text.match(/(?<=\[\s*)[A-Za-z_]+_\d+(?=(?:_NOM)?\s*\])/g) ?? [])].map((l) =>
-    l.toUpperCase(),
+  const labels = [...new Set(text.match(/(?<=\[\s*)[A-Za-z_]+_\d+(?=(?:_NOM)?\s*\])/g) ?? [])].map(
+    (l) => l.toUpperCase(),
   );
   // Une valeur de la table présente en clair dans la réponse : l'IA l'a deviné, ou elle était déjà là.
   return {

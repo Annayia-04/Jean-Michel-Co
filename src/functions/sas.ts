@@ -7,11 +7,13 @@ import {
   addStoredToCampaign,
   askAi,
   campaignBrief,
+  copyForClaude,
   forgetDocument,
   labelValues,
   listAnswers,
   listStoredDocuments,
   moveStoredDocument,
+  prepareAsk,
   previewDocument,
   receiveDocument,
   restoreAnswer,
@@ -19,8 +21,13 @@ import {
   storeDocument,
   storedForAi,
   trashStoredDocument,
+  listTrashedDocuments,
+  restoreStoredDocument,
+  deleteStoredDocumentForever,
   validateDocument,
 } from "@/server/sas";
+import { SortieBloquee } from "@/server/controle-sortie";
+import { personneEtSession } from "@/server/auth";
 import { requireUser } from "./auth";
 import { docxBlob } from "@/lib/word-export";
 
@@ -30,8 +37,31 @@ const choicesSchema = z.object({
   manual: z
     .array(z.object({ kind: z.enum(KINDS), value: z.string().trim().min(2).max(200) }))
     .max(200),
-  docType: z.enum(Object.keys(DOC_TYPES) as [keyof typeof DOC_TYPES, ...(keyof typeof DOC_TYPES)[]]).optional(),
+  docType: z
+    .enum(Object.keys(DOC_TYPES) as [keyof typeof DOC_TYPES, ...(keyof typeof DOC_TYPES)[]])
+    .optional(),
+  dismissed: z.array(z.string().trim().min(1).max(200)).max(500).optional(),
 });
+
+// Mots signalés dans la demande et confirmés « non confidentiels » par la personne.
+const motsVerifiesSchema = z.array(z.string().trim().min(1).max(200)).max(100).default([]);
+
+// Envoi refusé par le contrôle commun : résultat lisible par la page (qui propose de confirmer
+// les mots à vérifier) plutôt qu'une erreur. Les autres erreurs passent telles quelles.
+async function siBloque<T>(envoi: () => Promise<T>) {
+  try {
+    return { statut: "ok" as const, ...(await envoi()) };
+  } catch (error) {
+    if (error instanceof SortieBloquee) {
+      return {
+        statut: "bloque" as const,
+        message: error.message,
+        motsAVerifier: error.motsAVerifier,
+      };
+    }
+    throw error;
+  }
+}
 
 export const sasReceive = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -42,7 +72,8 @@ export const sasReceive = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const file = data.get("file");
     if (!(file instanceof File)) throw new Error("Aucun fichier reçu.");
-    if (file.size > MAX_FILE_MB * 1024 * 1024) throw new Error(`Fichier trop lourd (${MAX_FILE_MB} Mo maximum).`);
+    if (file.size > MAX_FILE_MB * 1024 * 1024)
+      throw new Error(`Fichier trop lourd (${MAX_FILE_MB} Mo maximum).`);
     return receiveDocument(file.name, new Uint8Array(await file.arrayBuffer()));
   });
 
@@ -64,16 +95,44 @@ export const sasForget = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const sasAsk = createServerFn({ method: "POST" })
+// Envoi à l'IA en deux temps (lot L2) : le navigateur ne transmet jamais le texte, seulement
+// l'identifiant du document validé et la demande ; l'envoi lui-même ne prend qu'un jeton
+// d'approbation, à usage unique, lié au texte, à la demande et à la destination.
+export const sasPrepareAsk = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(
     z.object({
-      labeledText: z.string().min(1).max(400_000),
+      documentId: z.string().uuid(),
       request: z.string().trim().min(3, "Écrivez votre demande.").max(4_000),
-      documentId: z.string().uuid().optional(),
+      motsVerifies: motsVerifiesSchema,
     }),
   )
-  .handler(({ data, context }) => askAi(data.labeledText, data.request, data.documentId, context.user.id));
+  .handler(async ({ data }) => {
+    const qui = await personneEtSession();
+    return siBloque(() => prepareAsk(data.documentId, data.request, data.motsVerifies, qui));
+  });
+
+export const sasAsk = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ approvalId: z.string().uuid() }))
+  .handler(async ({ data }) => {
+    const qui = await personneEtSession();
+    return siBloque(() => askAi(data.approvalId, qui));
+  });
+
+// Copier-coller vers son propre Claude : texte relu sur le serveur, même contrôle que l'envoi direct.
+export const sasCopy = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      documentId: z.string().uuid(),
+      request: z.string().trim().min(3, "Écrivez votre demande avant de copier.").max(4_000),
+      motsVerifies: motsVerifiesSchema,
+    }),
+  )
+  .handler(({ data }) =>
+    siBloque(() => copyForClaude(data.documentId, data.request, data.motsVerifies)),
+  );
 
 export const sasStore = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -97,13 +156,35 @@ export const sasCampaignBrief = createServerFn({ method: "POST" })
 export const sasAddToCampaign = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ documentId: z.string().uuid(), campaignId: z.string().min(1).max(200) }))
-  .handler(({ data, context }) => addStoredToCampaign(data.documentId, data.campaignId, context.user.id));
+  .handler(({ data, context }) =>
+    addStoredToCampaign(data.documentId, data.campaignId, context.user.id),
+  );
 
 export const sasMoveStored = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().uuid(), docType: choicesSchema.shape.docType.unwrap() }))
   .handler(async ({ data }) => {
     await moveStoredDocument(data.id, data.docType);
+    return { ok: true };
+  });
+
+export const sasListTrash = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(() => listTrashedDocuments());
+
+export const sasRestoreStored = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ data }) => {
+    await restoreStoredDocument(data.id);
+    return { ok: true };
+  });
+
+export const sasDeleteForever = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ data }) => {
+    await deleteStoredDocumentForever(data.id);
     return { ok: true };
   });
 
@@ -131,7 +212,8 @@ export const sasRestore = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     // Réponse collée depuis Claude : conservée avec le document, comme une réponse directe.
-    if (data.documentId) await saveAnswer(data.documentId, data.request ?? "", data.text, context.user.id);
+    if (data.documentId)
+      await saveAnswer(data.documentId, data.request ?? "", data.text, context.user.id);
     return restoreAnswer(data.text);
   });
 
@@ -172,9 +254,12 @@ export const sasBrouillon = createServerFn({ method: "POST" })
       data.dateEffet ? `Date d'effet : ${data.dateEffet}` : null,
       data.montant ? `Montant : ${data.montant}` : null,
     ].filter(Boolean);
-    const texte = [`# ${data.titre}`, ...(entete.length ? ["", ...entete] : []), "", data.corps].join(
-      String.fromCharCode(10),
-    );
+    const texte = [
+      `# ${data.titre}`,
+      ...(entete.length ? ["", ...entete] : []),
+      "",
+      data.corps,
+    ].join(String.fromCharCode(10));
 
     const docx = await docxBlob(texte, { title: data.titre, organisation: "" });
     const octets = new Uint8Array(await docx.arrayBuffer());

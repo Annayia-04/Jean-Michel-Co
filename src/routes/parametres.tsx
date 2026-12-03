@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Coque } from "@/components/jm/Coque";
 import { VisiteReglages } from "@/components/jm/VisiteReglages";
+import { enregistrerPreference, lirePreference, type PreferenceTheme } from "@/lib/theme-nuit";
 import { CriterionDialog } from "@/components/CampaignDialogs";
 import {
   AlertDialog,
@@ -141,6 +142,7 @@ function SettingsPage() {
       </p>
 
       <div className="jm-fiches">
+        <ApparenceSection />
         <OrganisationSection settings={settings} />
         <IaSection settings={settings} />
         <CriteresSection settings={settings} />
@@ -152,6 +154,69 @@ function SettingsPage() {
 
       <VisiteReglages />
     </Coque>
+  );
+}
+
+/**
+ * Registre d'affichage. La coque suit l'heure (sombre de 18 h à 6 h) ; ce réglage permet de la
+ * contredire sans toucher à l'heure du poste — utile en démonstration de jour, ou pour relire
+ * un écran dans l'autre registre.
+ */
+function ApparenceSection() {
+  const [preference, setPreference] = useState<PreferenceTheme>("auto");
+
+  // La préférence vit dans ce navigateur : on ne la lit qu'après le montage, sinon le rendu
+  // serveur et le rendu client divergeraient et la page clignoterait.
+  useEffect(() => setPreference(lirePreference()), []);
+
+  function choisir(valeur: PreferenceTheme) {
+    setPreference(valeur);
+    enregistrerPreference(valeur);
+  }
+
+  return (
+    <SectionCard
+      id="apparence"
+      title="Apparence"
+      description="La pièce s'assombrit d'elle-même de 18 h à 6 h. Choisissez un registre fixe si vous préférez ne pas la suivre — le choix reste sur cet ordinateur."
+    >
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Registre d'affichage</legend>
+        {(
+          [
+            {
+              value: "auto",
+              label: "Automatique",
+              help: "Sombre de 18 h à 6 h, clair le reste du temps.",
+            },
+            { value: "clair", label: "Clair", help: "Papier et encre, quelle que soit l'heure." },
+            {
+              value: "sombre",
+              label: "Sombre",
+              help: "La pièce de nuit, quelle que soit l'heure.",
+            },
+          ] as const
+        ).map((option) => (
+          <label
+            key={option.value}
+            className="flex cursor-pointer items-start gap-3 rounded-md border p-3 has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+          >
+            <input
+              type="radio"
+              name="theme-preference"
+              value={option.value}
+              checked={preference === option.value}
+              onChange={() => choisir(option.value)}
+              className="mt-1"
+            />
+            <span>
+              <span className="block text-sm font-medium">{option.label}</span>
+              <span className="block text-xs text-muted-foreground">{option.help}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+    </SectionCard>
   );
 }
 
@@ -456,7 +521,7 @@ function IaSection({ settings }: { settings: PublicSettings }) {
             [
               {
                 value: "ollama",
-                label: "Mistral en local (Ollama)",
+                label: "Mistral en local (Ollama), réglage par défaut",
                 help: "Le modèle tourne sur cet ordinateur : aucun texte ne quitte le poste. Plus lent, surtout sans carte graphique.",
               },
               {
@@ -488,13 +553,13 @@ function IaSection({ settings }: { settings: PublicSettings }) {
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">IA de l'assistant Jean Michel</legend>
           <p className="text-xs text-muted-foreground">
-            Réglée à part : l'assistant enchaîne plusieurs étapes, ce qui est long en local. Dans les
-            deux cas, seuls des textes pseudonymisés et validés lui sont confiés.
+            Réglée à part : l'assistant enchaîne plusieurs étapes, ce qui est long en local. Dans
+            les deux cas, seuls des textes pseudonymisés et validés lui sont confiés.
           </p>
           {(
             [
+              { value: "ollama", label: "Mistral en local (Ollama), réglage par défaut" },
               { value: "openai", label: "OpenAI (clé API ci-dessous)" },
-              { value: "ollama", label: "Mistral en local (Ollama)" },
             ] as const
           ).map((option) => (
             <label
@@ -527,9 +592,9 @@ function IaSection({ settings }: { settings: PublicSettings }) {
                 aria-describedby="ollama-model-help"
               />
               <p id="ollama-model-help" className="text-xs text-muted-foreground">
-                Nom du modèle dans Ollama. « mistral:7b » (environ 4,4 Go, 16 Go de mémoire) est le
-                plus petit Mistral et le seul qui reste fluide sur un processeur ; « mistral » (7B,
-                4 Go) est plus précis mais deux fois plus lourd. Pour l'installer :{" "}
+                Nom du modèle dans Ollama. Par défaut « mistral:7b » (environ 4,4 Go). « qwen2.5:3b
+                » (environ 2 Go) tient dans 4 Go de mémoire vidéo et répond plus vite sur un petit
+                poste ; le choix entre les deux reste à confirmer. Pour l'installer :{" "}
                 <code className="font-mono">ollama pull {ollamaModel || "mistral:7b"}</code>
               </p>
             </div>

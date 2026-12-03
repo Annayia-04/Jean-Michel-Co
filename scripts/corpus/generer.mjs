@@ -8,7 +8,15 @@ import { fileURLToPath } from "node:url";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
 import {
-  Document, Packer, Paragraph, TextRun, ImageRun, Footer, Tab, TabStopType, PageNumber,
+  Document,
+  Packer,
+  Paragraph,
+  TextRun,
+  ImageRun,
+  Footer,
+  Tab,
+  TabStopType,
+  PageNumber,
 } from "docx";
 import { cvs, contrat, assurance, devis, entitesPartagees } from "./donnees.mjs";
 
@@ -102,7 +110,14 @@ function mettreEnPage(blocs, f, piedDePage) {
       for (const c of cellules) {
         c.lignes.forEach((l, i) => {
           const x = c.align === "right" ? M + c.x - font.widthOfTextAtSize(l, st.size) : M + c.x;
-          page().push({ k: "txt", s: l, x, y: y + st.size + i * lh, size: st.size, bold: font === f.bold });
+          page().push({
+            k: "txt",
+            s: l,
+            x,
+            y: y + st.size + i * lh,
+            size: st.size,
+            bold: font === f.bold,
+          });
         });
       }
       y += h + st.after;
@@ -111,8 +126,16 @@ function mettreEnPage(blocs, f, piedDePage) {
     const indent = st.indent ?? 0;
     couper(b.text, font, st.size, W - indent).forEach((l, i) => {
       place(lh);
-      if (b.t === "li" && i === 0) page().push({ k: "txt", s: "-", x: M + 3, y: y + st.size, size: st.size });
-      page().push({ k: "txt", s: l, x: M + indent, y: y + st.size, size: st.size, bold: font === f.bold });
+      if (b.t === "li" && i === 0)
+        page().push({ k: "txt", s: "-", x: M + 3, y: y + st.size, size: st.size });
+      page().push({
+        k: "txt",
+        s: l,
+        x: M + indent,
+        y: y + st.size,
+        size: st.size,
+        bold: font === f.bold,
+      });
       y += lh;
     });
     y += st.after;
@@ -203,9 +226,20 @@ async function pdfTexte(pages, meta, images) {
     const p = doc.addPage([A4.w, A4.h]);
     for (const op of ops) {
       if (op.k === "txt") {
-        p.drawText(op.s, { x: op.x, y: A4.h - op.y, size: op.size, font: op.bold ? bold : regular, color: rgb(0.1, 0.1, 0.1) });
+        p.drawText(op.s, {
+          x: op.x,
+          y: A4.h - op.y,
+          size: op.size,
+          font: op.bold ? bold : regular,
+          color: rgb(0.1, 0.1, 0.1),
+        });
       } else {
-        p.drawImage(emb[op.ref ?? `sig${op.seed}`], { x: op.x, y: A4.h - op.y - op.h, width: op.w, height: op.h });
+        p.drawImage(emb[op.ref ?? `sig${op.seed}`], {
+          x: op.x,
+          y: A4.h - op.y - op.h,
+          width: op.w,
+          height: op.h,
+        });
       }
     }
   }
@@ -216,7 +250,11 @@ async function pdfTexte(pages, meta, images) {
 // ---------- Rendu « scanné » : chaque page devient une image JPEG, sans aucun texte extractible ----------
 
 const POLICE_SCAN = (() => {
-  for (const p of ["C:/Windows/Fonts/arial.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]) {
+  for (const p of [
+    "C:/Windows/Fonts/arial.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+  ]) {
     try {
       if (GlobalFonts.registerFromPath(p, "PoliceScan")) return "PoliceScan";
     } catch {}
@@ -276,9 +314,20 @@ async function docx(blocs, meta, piedDePage) {
       enfants.push(new Paragraph({}));
     } else if (b.t === "signature") {
       if (signatures.length) signatures.push(new TextRun({ children: [new Tab()] }));
-      signatures.push(new ImageRun({ type: "png", data: await signaturePng(b.seed), transformation: { width: 160, height: 60 } }));
+      signatures.push(
+        new ImageRun({
+          type: "png",
+          data: await signaturePng(b.seed),
+          transformation: { width: 160, height: 60 },
+        }),
+      );
       if (b.advance) {
-        enfants.push(new Paragraph({ children: signatures, tabStops: [{ type: TabStopType.LEFT, position: 270 * 20 }] }));
+        enfants.push(
+          new Paragraph({
+            children: signatures,
+            tabStops: [{ type: TabStopType.LEFT, position: 270 * 20 }],
+          }),
+        );
         signatures = [];
       }
     } else if (b.t === "row") {
@@ -350,7 +399,10 @@ for (const [i, cv] of cvs.entries()) {
   } else {
     const pages = mettreEnPage(cv.blocs, f);
     const imgs = await imagesPour(pages);
-    const bytes = cv.format === "scan" ? await pdfScanne(pages, cv.meta, imgs, 100 + i) : await pdfTexte(pages, cv.meta, imgs);
+    const bytes =
+      cv.format === "scan"
+        ? await pdfScanne(pages, cv.meta, imgs, 100 + i)
+        : await pdfTexte(pages, cv.meta, imgs);
     await ecrire(cv.fichier, bytes);
   }
 }
@@ -361,8 +413,15 @@ for (const [i, cv] of cvs.entries()) {
   await ecrire(contrat.fichiers[1], await docx(contrat.blocs, contrat.meta, contrat.piedDePage));
 }
 {
-  const pages = mettreEnPage(assurance.blocs, f, (i, n) => `CDV-2026-004718  -  Conditions particulières  -  page ${i}/${n}`);
-  await ecrire(assurance.fichier, await pdfScanne(pages, assurance.meta, await imagesPour(pages), 42));
+  const pages = mettreEnPage(
+    assurance.blocs,
+    f,
+    (i, n) => `CDV-2026-004718  -  Conditions particulières  -  page ${i}/${n}`,
+  );
+  await ecrire(
+    assurance.fichier,
+    await pdfScanne(pages, assurance.meta, await imagesPour(pages), 42),
+  );
 }
 {
   const pages = mettreEnPage(devis.blocs, f, () => "Devis D-2026-0142  -  SIGNALÉTIQUE DU LEZ");
@@ -371,18 +430,49 @@ for (const [i, cv] of cvs.entries()) {
 }
 
 const verite = {
-  avertissement: "Données 100 % fictives, générées par scripts/corpus/generer.mjs. Ne pas modifier à la main : relancer npm run corpus.",
+  avertissement:
+    "Données 100 % fictives, générées par scripts/corpus/generer.mjs. Ne pas modifier à la main : relancer npm run corpus.",
   politiques: {
     masquer: "doit être remplacé par une étiquette avant tout envoi",
-    a_decider: "identifiant mais utile à l'analyse (ancien employeur, ville) : comportement à décider",
+    a_decider:
+      "identifiant mais utile à l'analyse (ancien employeur, ville) : comportement à décider",
     garder: "ne doit pas être masqué",
   },
   entitesPartagees,
   documents: [
-    ...cvs.map((d) => ({ fichier: d.fichier, type: "cv", format: d.format, adequation: d.adequation, pieges: d.pieges, sensibles: d.sensibles, aGarder: d.aGarder ?? [] })),
-    ...contrat.fichiers.map((fichier) => ({ fichier, type: "contrat_travail", format: fichier.endsWith(".docx") ? "docx" : "pdf", pieges: contrat.pieges, sensibles: contrat.sensibles, aGarder: contrat.aGarder })),
-    { fichier: assurance.fichier, type: "contrat_assurance", format: "scan", pieges: assurance.pieges, sensibles: assurance.sensibles, aGarder: [] },
-    { fichier: devis.fichier, type: "devis", format: "pdf", pieges: devis.pieges, sensibles: devis.sensibles, aGarder: [] },
+    ...cvs.map((d) => ({
+      fichier: d.fichier,
+      type: "cv",
+      format: d.format,
+      adequation: d.adequation,
+      pieges: d.pieges,
+      sensibles: d.sensibles,
+      aGarder: d.aGarder ?? [],
+    })),
+    ...contrat.fichiers.map((fichier) => ({
+      fichier,
+      type: "contrat_travail",
+      format: fichier.endsWith(".docx") ? "docx" : "pdf",
+      pieges: contrat.pieges,
+      sensibles: contrat.sensibles,
+      aGarder: contrat.aGarder,
+    })),
+    {
+      fichier: assurance.fichier,
+      type: "contrat_assurance",
+      format: "scan",
+      pieges: assurance.pieges,
+      sensibles: assurance.sensibles,
+      aGarder: [],
+    },
+    {
+      fichier: devis.fichier,
+      type: "devis",
+      format: "pdf",
+      pieges: devis.pieges,
+      sensibles: devis.sensibles,
+      aGarder: [],
+    },
   ],
 };
 await ecrire("verite-terrain.json", JSON.stringify(verite, null, 2));

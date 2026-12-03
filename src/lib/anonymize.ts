@@ -114,7 +114,8 @@ export function detectNameTokens(text: string, fileName = "", metaAuthor = ""): 
     const [a, b] = parts as [string, string];
     for (const pair of [`${a} ${b}`, `${b} ${a}`]) {
       const found = text.match(wordPattern(pair))?.[0];
-      if (found && found.split(/\s+/).every(isNameWord)) found.split(/\s+/).forEach((t) => tokens.add(t));
+      if (found && found.split(/\s+/).every(isNameWord))
+        found.split(/\s+/).forEach((t) => tokens.add(t));
     }
   }
   return { tokens: [...tokens], header };

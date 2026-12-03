@@ -10,7 +10,11 @@ export function fieldsOf(body: string) {
   return [...new Set([...body.matchAll(FIELD)].map((m) => (m[1] ?? "").trim()))].filter(Boolean);
 }
 
-export function fillTemplate(body: string, values: Record<string, string>, blank = "________________") {
+export function fillTemplate(
+  body: string,
+  values: Record<string, string>,
+  blank = "________________",
+) {
   return body.replace(FIELD, (_m, name: string) => values[name.trim()]?.trim() || blank);
 }
 

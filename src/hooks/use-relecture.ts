@@ -6,7 +6,8 @@ import type { DocType, SasPreview } from "@/lib/sas";
 
 // Relecture d'un document avant tout usage par l'IA : la même dans le Sas et dans l'assistant.
 // Le serveur garde le texte d'origine ; chaque choix (décocher, masquer un oubli, changer de
-// type) redemande l'aperçu, et le contrôle de fuite bloque la suite tant qu'un nom reste visible.
+// type) redemande l'aperçu, et le contrôle de fuite bloque la suite tant qu'un nom reste visible
+// ou qu'un mot à vérifier n'est ni masqué ni confirmé « pas confidentiel ».
 
 export const REVIEW_TARGET_S = 120;
 
@@ -60,18 +61,27 @@ export function useRelecture(defaultType: DocType = "autre") {
     setPreuve(null);
   }
 
-  async function refresh(next: { keep?: string[]; manual?: ManualChoice[]; docType?: DocType }) {
+  async function refresh(next: {
+    keep?: string[];
+    manual?: ManualChoice[];
+    docType?: DocType;
+    dismissed?: string[];
+  }) {
     if (!preview) return;
     const k = next.keep ?? keep;
     const m = next.manual ?? manual;
     const d = next.docType ?? docType;
+    const x = next.dismissed ?? dismissed;
     setKeep(k);
     setManual(m);
     setDocType(d);
+    setDismissed(x);
     // Clics rapprochés : seule la réponse à la dernière demande est affichée.
     const t = ++ticket.current;
     try {
-      const p = await sasPreview({ data: { id: preview.id, keep: k, manual: m, docType: d } });
+      const p = await sasPreview({
+        data: { id: preview.id, keep: k, manual: m, docType: d, dismissed: x },
+      });
       if (t === ticket.current) setPreview(p);
     } catch (e) {
       toast.error(errorText(e, "Mise à jour impossible."));
@@ -97,13 +107,14 @@ export function useRelecture(defaultType: DocType = "autre") {
     docType,
     setDocType,
     dismissed,
-    dismiss: (w: string) => setDismissed((d) => [...d, w]),
+    // « Pas confidentiel » : le serveur le sait aussi, sinon la validation serait refusée.
+    dismiss: (w: string) => void refresh({ dismissed: [...dismissed, w] }),
     preuve,
     setPreuve,
     reviewStart,
     elapsed: Math.max(0, Math.round((now - reviewStart) / 1000)),
     suspects: (preview?.suspects ?? []).filter((s) => !dismissed.includes(s)),
-    choices: preview ? { id: preview.id, keep, manual, docType } : null,
+    choices: preview ? { id: preview.id, keep, manual, docType, dismissed } : null,
     start,
     clear,
     refresh,

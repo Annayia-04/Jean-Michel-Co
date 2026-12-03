@@ -1,14 +1,31 @@
+import {
+  GMAIL_ACTIF,
+  MESSAGE_GMAIL_COUPE,
+  MESSAGE_TRI_COUPE,
+  TRI_CV_ACTIF,
+} from "../lib/fonctions-coupees";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DOC_TYPES, FOLDER_LABELS, type DocType } from "../lib/sas";
 import { findLeaks, pseudonymize, restore } from "../lib/pseudonymize";
+import { motsAVerifierDemande } from "../lib/controle-sortie";
 import { docxBlob } from "../lib/word-export";
 import { loadTable, updateTable } from "./correspondance";
 import { getDb } from "./db/client";
 import { assistantConversations, assistantMessages, assistantNotes } from "./db/schema";
 import { logEvent } from "./events";
-import { generateJson } from "./llm";
+import {
+  controlerEnvoi,
+  creerRegistre,
+  empreinteTexte,
+  verifierDestination,
+  verifierVersions,
+  type Personne,
+  type Registre,
+  type VersionDocument,
+} from "./approbation";
+import { destinationIa, generateJson } from "./llm";
 import { checkCvSortPlan, startCvSort, type CvSortPlan } from "./assistant-tasks";
 import { acceptSuggestion, listSuggestions } from "./mail-suggestions";
 import {
@@ -17,7 +34,6 @@ import {
   previewDocument,
   receiveDocument,
   storedForAi,
-  suspectWords,
 } from "./sas";
 import { getAiConfig } from "./settings";
 import { listTemplates } from "./templates";
@@ -51,14 +67,23 @@ const BUDGET_MS = { openai: 150_000, ollama: 12 * 60_000 } as const;
 const STEP_TIMEOUT_MS = 90_000;
 export const MAX_JOINTS = 10;
 
-type Approval = {
-  userId: string;
+// Ce qui accompagne une approbation (directive § 5.2) : le contenu qui part est dans le registre
+// (approbation.ts), figé ; ici, ce qui sert à rejouer les étapes suivantes à l'identique.
+type Approval = Readonly<{
   conversationId: string | null;
   labeled: string;
-  // Documents joints, déjà relus dans le Sas : leur version étiquetée part avec la demande.
-  documentIds: string[];
+  // Documents joints, déjà relus dans le Sas : leur version étiquetée part avec la demande, et
+  // l'outil lire_document ne peut lire qu'eux, dans la version approuvée.
+  documentIds: readonly string[];
+  memoire: string;
+  notes: number;
+  retours: number;
+  joints: string;
   createdAt: number;
-};
+}>;
+
+const gr = globalThis as unknown as { __jmRegistreAssistant?: Registre };
+const registre = (gr.__jmRegistreAssistant ??= creerRegistre({ ttlMs: 15 * 60_000 }));
 
 export type ProposalKind =
   "rangement" | "brouillon" | "import_mail" | "contrat" | "note" | "tri_cv";
@@ -81,6 +106,9 @@ const proposals = new Map<string, Proposal>();
 function sweep() {
   const limit = Date.now() - TTL_MS;
   for (const [k, v] of approvals) if (v.createdAt < limit) approvals.delete(k);
+  registre.balayer();
+  // Une approbation remplacée ou expirée dans le registre emporte ses données d'accompagnement.
+  for (const k of approvals.keys()) if (!registre.existe(k)) approvals.delete(k);
   for (const [k, v] of proposals) if (v.createdAt < limit) proposals.delete(k);
 }
 
@@ -100,11 +128,13 @@ export type ManualTerm = { kind: "PERSONNE" | "ENTREPRISE" | "AUTRE"; value: str
 
 export async function prepareRequest(
   text: string,
-  userId: string,
+  qui: Personne,
   conversationId?: string,
   manual: ManualTerm[] = [],
   documentIds: string[] = [],
+  motsVerifies: string[] = [],
 ) {
+  const userId = qui.userId;
   sweep();
   const convId =
     conversationId && (await ownsConversation(conversationId, userId)) ? conversationId : null;
@@ -127,27 +157,53 @@ export async function prepareRequest(
       "Des noms restent visibles dans la demande : reformulez-la, rien n'a été envoyé.",
     );
   }
-  // Une demande modifiée annule la validation précédente de cette conversation.
-  for (const [k, v] of approvals) {
-    if (v.userId === userId && v.conversationId === convId) approvals.delete(k);
-  }
-  const approvalId = randomUUID();
-  approvals.set(approvalId, {
-    userId,
-    conversationId: convId,
-    labeled: result.text,
-    documentIds: documents.map((d) => d.id),
-    createdAt: Date.now(),
+  // Tout ce qui partira à la première étape est construit maintenant et montré à la personne :
+  // mémoire (carnet, retours, échanges), demande étiquetée, documents joints dans leur version
+  // validée. Destination (fournisseur et modèle de l'assistant) figée elle aussi.
+  const destination = await destinationIa((await getAiConfig()).assistantProvider);
+  const memory = await buildMemory(convId, userId);
+  const joints = await buildJoints(documents.map((d) => d.id));
+  const premierMessage = buildUserMessage(memory.text, result.text, joints.text, [], false);
+  // Une demande modifiée annule la validation précédente de cette conversation (même origine).
+  const envoi = registre.preparer(qui, {
+    origine: `assistant:${convId ?? "nouvelle"}`,
+    system: SYSTEM_PROMPT,
+    user: premierMessage,
+    documents: joints.versions,
+    destination,
+    canaux: [
+      { nom: "La demande", texte: result.text, verifierMots: true, motsAcceptes: motsVerifies },
+    ],
   });
+  approvals.set(
+    envoi.id,
+    Object.freeze({
+      conversationId: convId,
+      labeled: result.text,
+      documentIds: Object.freeze(documents.map((d) => d.id)),
+      memoire: memory.text,
+      notes: memory.notes,
+      retours: memory.retours,
+      joints: joints.text,
+      createdAt: Date.now(),
+    }),
+  );
   const seen = new Set<string>();
   return {
-    approvalId,
+    approvalId: envoi.id,
     labeled: result.text,
+    // Contenu complet de la première étape, tel qu'il partira, et sa destination.
+    message: envoi.user,
+    consignes: envoi.system,
+    destination: destination.libelle,
+    horsDuPoste: destination.horsDuPoste,
+    motsVerifies,
     replacements: result.replacements
       .filter((r) => (seen.has(r.label) ? false : (seen.add(r.label), true)))
       .map((r) => ({ label: r.label, original: r.original })),
     // Mots en majuscule restés en clair : c'est là que se cachent les oublis des règles.
-    suspects: suspectWords(result.text, []),
+    // Même règle que le contrôle d'envoi : tant qu'il en reste, l'envoi est refusé par le serveur.
+    suspects: motsAVerifierDemande(result.text, motsVerifies),
     // Nom du fichier pour l'affichage sur ce poste seulement : il ne part jamais vers l'IA.
     documents,
   };
@@ -220,7 +276,7 @@ const stepSchema = z.object({
 });
 type Step = z.infer<typeof stepSchema>;
 
-const SYSTEM_PROMPT = `Tu es Jean Michel, l'assistant documentaire de Signarama Montpellier (signalétique d'entreprise).
+const SYSTEM_PROMPT_COMPLET = `Tu es Jean Michel, l'assistant documentaire de Signarama Montpellier (signalétique d'entreprise).
 Tu réponds en français, simplement, en vouvoyant, sans tiret long.
 
 Confidentialité : les noms de personnes, d'entreprises, adresses et numéros sont remplacés par des étiquettes comme [PERSONNE_1], [PERSONNE_1_NOM] ou [ENTREPRISE_2]. Recopie ces étiquettes telles quelles, n'essaie jamais de deviner les vrais noms, n'en invente pas.
@@ -246,6 +302,16 @@ Documents joints : si la personne a joint des documents à sa demande, leur text
 
 Mémoire : le message peut contenir le carnet (choses à retenir, à respecter), des retours de la personne sur tes réponses précédentes (reproduis ce qui a été jugé utile, évite ce qui ne l'a pas été) et les derniers échanges de la conversation.`;
 
+// Outils coupés dans cette version (Gmail, tri de CV en lot) : retirés des consignes pour que le
+// modèle ne les propose pas ; s'il les appelle quand même, l'outil répond qu'ils sont coupés.
+const SYSTEM_PROMPT = SYSTEM_PROMPT_COMPLET.split("\n")
+  .filter(
+    (ligne) =>
+      !(!GMAIL_ACTIF && /^- (lister_mails|proposer_import_mail) :/.test(ligne)) &&
+      !(!TRI_CV_ACTIF && /^- proposer_tri_cv :/.test(ligne)),
+  )
+  .join("\n");
+
 type Observation = { outil: ToolName; pensee: string; resultat: string };
 
 const LABEL = /\[\s*([A-Za-z]+(?:_[A-Za-z]+)*_\d+)(_NOM)?\s*\]/g;
@@ -270,7 +336,13 @@ type Created = {
   plan?: CvSortPlan;
 };
 
-async function runTool(step: Step, userId: string, created: Created[], allowed: Set<string>) {
+async function runTool(
+  step: Step,
+  userId: string,
+  created: Created[],
+  allowed: Set<string>,
+  autorises: ReadonlyMap<string, string>,
+) {
   const propose = (
     kind: ProposalKind,
     args: Record<string, string>,
@@ -325,7 +397,15 @@ async function runTool(step: Step, userId: string, created: Created[], allowed: 
     }
     case "lire_document": {
       if (!/^[0-9a-f-]{36}$/i.test(step.document_id)) return "Identifiant de document invalide.";
+      // Seuls les documents joints à cette demande, approuvés par la personne, peuvent être lus.
+      const version = autorises.get(step.document_id);
+      if (!version) {
+        return "Ce document n'est pas joint à la demande : tu ne peux pas le lire. Si tu en as besoin, dis à la personne de le joindre.";
+      }
       const doc = await storedForAi(step.document_id);
+      if (empreinteTexte(doc.labeledText) !== version) {
+        return "Ce document a changé depuis la validation de la personne : il ne sera pas lu.";
+      }
       const text =
         doc.labeledText.length > MAX_DOC_CHARS
           ? `${doc.labeledText.slice(0, MAX_DOC_CHARS)}\n[… document tronqué]`
@@ -333,6 +413,7 @@ async function runTool(step: Step, userId: string, created: Created[], allowed: 
       return `Type : ${DOC_TYPES[doc.docType]}\n--- texte étiqueté ---\n${text}`;
     }
     case "lister_mails": {
+      if (!GMAIL_ACTIF) return MESSAGE_GMAIL_COUPE;
       const mails = await listSuggestions();
       if (!mails.length) return "Aucune pièce jointe en attente.";
       // Ni expéditeur, ni objet, ni nom de fichier : rien de tout cela n'a été relu.
@@ -382,6 +463,7 @@ async function runTool(step: Step, userId: string, created: Created[], allowed: 
       );
     }
     case "proposer_import_mail": {
+      if (!GMAIL_ACTIF) return MESSAGE_GMAIL_COUPE;
       const mails = await listSuggestions();
       const m = mails.find((x) => x.id === step.suggestion_id);
       if (!m) return "Pièce jointe introuvable : utilise lister_mails.";
@@ -405,6 +487,7 @@ async function runTool(step: Step, userId: string, created: Created[], allowed: 
       return propose("note", { note }, `Retenir dans le carnet : « ${note} »`);
     }
     case "proposer_tri_cv": {
+      if (!TRI_CV_ACTIF) return MESSAGE_TRI_COUPE;
       let plan: CvSortPlan;
       try {
         plan = await checkCvSortPlan(step.document_ids.split(/[\s,;]+/), step.consigne);
@@ -494,9 +577,7 @@ async function buildMemory(conversationId: string | null, userId: string) {
     const lines = turns.reverse().flatMap((t) => {
       const c = clean(
         `${t.role === "personne" ? "Personne" : "Jean Michel"} : ${cut(t.labeled, 1500)}` +
-          (t.documentIds.length
-            ? ` (documents joints, à relire avec lire_document si besoin : ${t.documentIds.map((id) => `id ${id}`).join(", ")})`
-            : ""),
+          (t.documentIds.length ? ` (avec ${t.documentIds.length} document(s) joint(s))` : ""),
       );
       return c ? [c] : [];
     });
@@ -533,8 +614,11 @@ function buildUserMessage(
 }
 
 // Texte étiqueté des documents joints, réparti dans la même limite qu'une lecture de document.
-async function buildJoints(documentIds: string[]) {
-  if (!documentIds.length) return "";
+async function buildJoints(
+  documentIds: string[],
+): Promise<{ text: string; versions: VersionDocument[] }> {
+  if (!documentIds.length) return { text: "", versions: [] };
+  const versions: VersionDocument[] = [];
   // Au-delà de trois documents (un lot de CV à trier, par exemple), un court extrait suffit à
   // l'assistant pour choisir quoi faire : le texte complet partirait pour rien et ferait vite
   // dépasser les limites de débit d'OpenAI. lire_document reste possible pour un document précis.
@@ -544,6 +628,7 @@ async function buildJoints(documentIds: string[]) {
   for (const [i, id] of documentIds.entries()) {
     try {
       const doc = await storedForAi(id);
+      versions.push({ id, empreinte: empreinteTexte(doc.labeledText) });
       const text =
         doc.labeledText.length > per
           ? `${doc.labeledText.slice(0, per)}\n[… document tronqué]`
@@ -552,33 +637,45 @@ async function buildJoints(documentIds: string[]) {
         `### Document joint n°${i + 1} (id ${id}, ${DOC_TYPES[doc.docType]})\n--- texte étiqueté ---\n${text}`,
       );
     } catch {
-      blocks.push(`### Document joint n°${i + 1} : supprimé depuis, illisible.`);
+      throw new Error("Un document joint n'existe plus : retirez-le puis réessayez.");
     }
   }
   const intro = lot
     ? "Documents joints par la personne (déjà relus dans le Sas ; début de chaque document seulement, lire_document donne le texte complet) :"
     : "Documents joints par la personne (déjà relus dans le Sas) :";
-  return `${intro}\n\n${blocks.join("\n\n")}`;
+  return { text: `${intro}\n\n${blocks.join("\n\n")}`, versions };
 }
 
 // ---------- 4. Exécuter la demande validée ----------
 
-export async function runAssistant(approvalId: string, userId: string) {
+export async function runAssistant(approvalId: string, qui: Personne) {
+  const userId = qui.userId;
   sweep();
+  // Usage unique, lié à la personne et à sa session, consommé sans attente (approbation.ts).
+  const envoi = registre.consommer(approvalId, qui);
   const approval = approvals.get(approvalId);
-  if (!approval || approval.userId !== userId) {
+  approvals.delete(approvalId);
+  if (!approval) {
     throw new Error("Demande non validée ou expirée : relisez-la puis validez-la à nouveau.");
   }
-  // Une validation ne sert qu'une fois : relancer la même demande demande une nouvelle validation.
-  approvals.delete(approvalId);
   let conversationId =
     approval.conversationId && (await ownsConversation(approval.conversationId, userId))
       ? approval.conversationId
       : null;
-  // L'assistant a son propre réglage (Paramètres) : OpenAI par défaut, ou Mistral local.
-  const provider = (await getAiConfig()).assistantProvider;
-  const memory = await buildMemory(conversationId, userId);
-  const joints = await buildJoints(approval.documentIds);
+  // Documents : même version qu'à l'approbation, sinon rien ne part. Destination : la même.
+  const actuelles = new Map<string, string | null>();
+  for (const d of envoi.documents) {
+    const doc = await storedForAi(d.id).catch(() => null);
+    actuelles.set(d.id, doc ? empreinteTexte(doc.labeledText) : null);
+  }
+  verifierVersions(envoi, actuelles);
+  verifierDestination(envoi, await destinationIa(envoi.destination.provider));
+  // Contrôle commun complet (mots à vérifier de la demande compris) avant la première étape.
+  controlerEnvoi(envoi, await loadTable());
+  const provider = envoi.destination.provider;
+  const autorises = new Map(envoi.documents.map((d) => [d.id, d.empreinte]));
+  const memory = { text: approval.memoire, notes: approval.notes, retours: approval.retours };
+  const joints = approval.joints;
 
   const observations: Observation[] = [];
   const created: Created[] = [];
@@ -592,6 +689,10 @@ export async function runAssistant(approvalId: string, userId: string) {
     if (remaining < 5_000) break;
     const last = i === MAX_STEPS - 1;
     const user = buildUserMessage(memory.text, approval.labeled, joints, observations, last);
+    // Première étape : exactement le message montré et approuvé, rien d'autre.
+    if (i === 0 && user !== envoi.user) {
+      throw new Error("Le message a changé depuis votre validation : rien n'est parti.");
+    }
     // Contrôle de fuite sur tout ce qui va partir, juste avant l'envoi. Pas de repli : on bloque.
     const table = await loadTable();
     const leaks = findLeaks(user, table);
@@ -609,8 +710,11 @@ export async function runAssistant(approvalId: string, userId: string) {
           user,
           json: { name: "etape_assistant", schema: STEP_SCHEMA },
           timeoutMs: Math.min(STEP_TIMEOUT_MS, remaining),
+          // Le budget de la demande vaut aussi pour le modèle local : il est coupé à l'échéance.
+          localTimeoutMs: remaining,
           maxRetries: 0,
           provider,
+          model: envoi.destination.modele,
         },
         (v) => stepSchema.parse(v),
       );
@@ -633,7 +737,7 @@ export async function runAssistant(approvalId: string, userId: string) {
     try {
       resultat = seen.has(signature)
         ? "Déjà fait, même résultat qu'avant : utilise maintenant l'outil repondre."
-        : await runTool(step, userId, created, allowed);
+        : await runTool(step, userId, created, allowed, autorises);
       seen.add(signature);
     } catch (error) {
       resultat = `Erreur : ${error instanceof Error ? error.message : "outil indisponible"}.`;
@@ -669,7 +773,7 @@ export async function runAssistant(approvalId: string, userId: string) {
     conversationId,
     role: "personne",
     labeled: approval.labeled,
-    documentIds: approval.documentIds,
+    documentIds: [...approval.documentIds],
   });
   const [message] = await db
     .insert(assistantMessages)

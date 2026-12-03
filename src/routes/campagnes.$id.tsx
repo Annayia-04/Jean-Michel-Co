@@ -1,4 +1,5 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
+import { redirigerSiRhCoupe } from "@/lib/fonctions-coupees";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AppShell, FlagChip, ScoreBadge, StageBadge } from "@/components/AppShell";
@@ -36,6 +37,8 @@ import {
 } from "@/functions/campaigns";
 
 export const Route = createFileRoute("/campagnes/$id")({
+  // Espace RH masqué (lot L4, B9) : voir src/lib/fonctions-coupees.ts.
+  beforeLoad: redirigerSiRhCoupe,
   loader: async ({ params }) => {
     const [campaign, candidates, gmail] = await Promise.all([
       getCampaign({ data: params.id }),
@@ -47,8 +50,14 @@ export const Route = createFileRoute("/campagnes/$id")({
   },
   head: () => ({
     meta: [
-      { name: "description", content: "Critères de pré-tri, scoring et meilleurs profils anonymisés de la campagne." },
-      { property: "og:description", content: "Classement des CV anonymisés par points et drapeaux." },
+      {
+        name: "description",
+        content: "Critères de pré-tri, scoring et meilleurs profils anonymisés de la campagne.",
+      },
+      {
+        property: "og:description",
+        content: "Classement des CV anonymisés par points et drapeaux.",
+      },
     ],
   }),
   component: CampaignPage,
@@ -81,10 +90,19 @@ function CampaignPage() {
   const axes = campaignAxes(campaign);
   // Score recalculé avec les axes et la pondération actuels ; les CV éliminés passent après les autres.
   const list = candidates
-    .filter((c): c is typeof c & { analysis: CandidateAnalysis } => c.status === "analyse" && !!c.analysis)
+    .filter(
+      (c): c is typeof c & { analysis: CandidateAnalysis } =>
+        c.status === "analyse" && !!c.analysis,
+    )
     .map((c) => {
       const breakdown = scoreBreakdown(c.analysis.scores, axes);
-      return { ...c, code: candidateCode(c.seq), rows: breakdown.rows, total: breakdown.total, missing: breakdown.missing };
+      return {
+        ...c,
+        code: candidateCode(c.seq),
+        rows: breakdown.rows,
+        total: breakdown.total,
+        missing: breakdown.missing,
+      };
     })
     .sort((a, b) => Number(a.eliminated) - Number(b.eliminated) || b.total - a.total);
   // Axes ajoutés après l'analyse de certains CV : ils ne seront notés qu'après une réanalyse.
@@ -109,17 +127,29 @@ function CampaignPage() {
   function renderCard(c: (typeof list)[number], rank: number) {
     return (
       <li key={c.id}>
-        <Link to="/candidats/$id" params={{ id: c.id }} className="group grid grid-cols-[auto_1fr_auto] items-start gap-5 rounded-lg border border-border bg-card p-5 transition-shadow hover:shadow-[var(--shadow-soft)]">
-          <span className="font-display text-3xl font-semibold text-muted-foreground/60 tabular-nums">{String(rank).padStart(2, "0")}</span>
+        <Link
+          to="/candidats/$id"
+          params={{ id: c.id }}
+          className="group grid grid-cols-[auto_1fr_auto] items-start gap-5 rounded-lg border border-border bg-card p-5 transition-shadow hover:shadow-[var(--shadow-soft)]"
+        >
+          <span className="font-display text-3xl font-semibold text-muted-foreground/60 tabular-nums">
+            {String(rank).padStart(2, "0")}
+          </span>
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-sm font-semibold group-hover:text-primary">{c.code}</span>
+              <span className="font-mono text-sm font-semibold group-hover:text-primary">
+                {c.code}
+              </span>
               {c.stage && <StageBadge stage={c.stage} />}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">{c.analysis.summary}</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {c.eliminated && <FlagChip kind="attention" label="Critère éliminatoire non rempli" />}
-              {c.analysis.flags.map((f) => <FlagChip key={f.label} {...f} />)}
+              {c.eliminated && (
+                <FlagChip kind="attention" label="Critère éliminatoire non rempli" />
+              )}
+              {c.analysis.flags.map((f) => (
+                <FlagChip key={f.label} {...f} />
+              ))}
             </div>
             <Breakdown rows={c.rows} />
           </div>
@@ -131,13 +161,17 @@ function CampaignPage() {
 
   return (
     <AppShell>
-      <Link to="/rh" className="text-sm text-muted-foreground hover:text-foreground">← Toutes les campagnes</Link>
+      <Link to="/rh" className="text-sm text-muted-foreground hover:text-foreground">
+        ← Toutes les campagnes
+      </Link>
       <header className="mt-4 mb-10 flex flex-wrap items-end justify-between gap-6">
         <div>
           <p className="text-sm uppercase tracking-[0.18em] text-primary">
             {[campaign.team, campaign.location, campaign.status].filter(Boolean).join(" · ")}
           </p>
-          <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">{campaign.title}</h1>
+          <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">
+            {campaign.title}
+          </h1>
           <CampaignFormDialog
             title="Modifier la campagne"
             submitLabel="Enregistrer"
@@ -158,14 +192,22 @@ function CampaignPage() {
             extraActions={
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <button type="button" className="text-sm font-medium text-destructive hover:underline">Mettre la campagne à la corbeille</button>
+                  <button
+                    type="button"
+                    className="text-sm font-medium text-destructive hover:underline"
+                  >
+                    Mettre la campagne à la corbeille
+                  </button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Mettre « {campaign.title} » à la corbeille ?</AlertDialogTitle>
+                    <AlertDialogTitle>
+                      Mettre « {campaign.title} » à la corbeille ?
+                    </AlertDialogTitle>
                     <AlertDialogDescription>
-                      La campagne, ses critères et ses {candidates.length} CV seront placés dans la corbeille. Vous pourrez les restaurer
-                      pendant {TRASH_DAYS} jours ; ensuite, ils seront supprimés définitivement.
+                      La campagne, ses critères et ses {candidates.length} CV seront placés dans la
+                      corbeille. Vous pourrez les restaurer pendant {TRASH_DAYS} jours ; ensuite,
+                      ils seront supprimés définitivement.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
@@ -198,21 +240,34 @@ function CampaignPage() {
               </AlertDialog>
             }
             trigger={
-              <button type="button" className="mt-2 text-sm font-medium text-primary hover:underline">Modifier la campagne</button>
+              <button
+                type="button"
+                className="mt-2 text-sm font-medium text-primary hover:underline"
+              >
+                Modifier la campagne
+              </button>
             }
           />
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
-            <label htmlFor="shortlist-size" className="text-sm text-muted-foreground">Faire ressortir</label>
+            <label htmlFor="shortlist-size" className="text-sm text-muted-foreground">
+              Faire ressortir
+            </label>
             <select
               id="shortlist-size"
               value={size}
-              onChange={(e) => save(() => setShortlistSize({ data: { id: campaign.id, size: Number(e.target.value) } }))}
+              onChange={(e) =>
+                save(() =>
+                  setShortlistSize({ data: { id: campaign.id, size: Number(e.target.value) } }),
+                )
+              }
               className="h-9 rounded-md border border-input bg-card px-3 text-sm font-medium shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               {shortlistSizes.map((n) => (
-                <option key={n} value={n}>{profilesLabel(n)}</option>
+                <option key={n} value={n}>
+                  {profilesLabel(n)}
+                </option>
               ))}
             </select>
           </div>
@@ -236,7 +291,11 @@ function CampaignPage() {
                   Exporter (Excel)
                 </a>
               </div>
-              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Filtrer par étape">
+              <div
+                className="mt-2 flex flex-wrap gap-2"
+                role="group"
+                aria-label="Filtrer par étape"
+              >
                 {filterOptions.map((option) => (
                   <button
                     key={option.label}
@@ -256,13 +315,20 @@ function CampaignPage() {
             </div>
           )}
           <h2 id="top-title" className="mb-4 font-display text-2xl font-semibold">
-            {stageFilter ? `Étape « ${stageLabels[stageFilter]} »` : size === 1 ? "Le meilleur profil" : `Les ${size} meilleurs profils`}
+            {stageFilter
+              ? `Étape « ${stageLabels[stageFilter]} »`
+              : size === 1
+                ? "Le meilleur profil"
+                : `Les ${size} meilleurs profils`}
           </h2>
           {unscored.length > 0 && (
-            <p role="status" className="mb-4 rounded-md bg-warning/20 p-3 text-sm text-warning-foreground">
-              {unscored.length > 1 ? `${unscored.length} CV n'ont` : "1 CV n'a"} pas encore de note pour{" "}
-              {missingAxes.map((l) => `« ${l} »`).join(", ")} : utilisez « Réanalyser les CV » en haut de la page pour
-              qu'ils soient classés sur tous les axes.
+            <p
+              role="status"
+              className="mb-4 rounded-md bg-warning/20 p-3 text-sm text-warning-foreground"
+            >
+              {unscored.length > 1 ? `${unscored.length} CV n'ont` : "1 CV n'a"} pas encore de note
+              pour {missingAxes.map((l) => `« ${l} »`).join(", ")} : utilisez « Réanalyser les CV »
+              en haut de la page pour qu'ils soient classés sur tous les axes.
             </p>
           )}
           {pending > 0 && (
@@ -293,15 +359,27 @@ function CampaignPage() {
           )}
           {!stageFilter && rest.length > 0 && (
             <details className="mt-8">
-              <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">{rest.length > 1 ? `Voir les ${rest.length} autres CV` : "Voir l'autre CV"}</summary>
+              <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
+                {rest.length > 1 ? `Voir les ${rest.length} autres CV` : "Voir l'autre CV"}
+              </summary>
               <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
                 {rest.map((c) => (
                   <li key={c.id} className="flex items-center justify-between gap-4 p-4">
-                    <Link to="/candidats/$id" params={{ id: c.id }} className="font-mono text-sm hover:text-primary">{c.code}</Link>
+                    <Link
+                      to="/candidats/$id"
+                      params={{ id: c.id }}
+                      className="font-mono text-sm hover:text-primary"
+                    >
+                      {c.code}
+                    </Link>
                     <div className="flex flex-1 flex-wrap gap-2">
                       {c.stage && <StageBadge stage={c.stage} />}
-                      {c.eliminated && <FlagChip kind="attention" label="Critère éliminatoire non rempli" />}
-                      {c.analysis.flags.map((f) => <FlagChip key={f.label} {...f} />)}
+                      {c.eliminated && (
+                        <FlagChip kind="attention" label="Critère éliminatoire non rempli" />
+                      )}
+                      {c.analysis.flags.map((f) => (
+                        <FlagChip key={f.label} {...f} />
+                      ))}
                     </div>
                     <ScoreBadge score={c.total} />
                   </li>
@@ -313,7 +391,9 @@ function CampaignPage() {
 
         <aside aria-labelledby="crit-title" className="space-y-8">
           <div className="rounded-lg border border-border bg-card p-5">
-            <h2 id="crit-title" className="font-display text-xl font-semibold">Critères de pré-tri</h2>
+            <h2 id="crit-title" className="font-display text-xl font-semibold">
+              Critères de pré-tri
+            </h2>
             <p className="mt-1 text-sm text-muted-foreground">Modifiables pour cette campagne.</p>
             <VoiceInstructionDialog campaignId={campaign.id} onRefresh={refresh} />
             {campaign.criteria.length === 0 && (
@@ -326,11 +406,15 @@ function CampaignPage() {
                     id={`crit-${cr.id}`}
                     type="checkbox"
                     checked={cr.enabled}
-                    onChange={() => save(() => toggleCriterion({ data: { id: cr.id, enabled: !cr.enabled } }))}
+                    onChange={() =>
+                      save(() => toggleCriterion({ data: { id: cr.id, enabled: !cr.enabled } }))
+                    }
                     className="mt-1 h-4 w-4 accent-[var(--primary)]"
                   />
                   <div className="min-w-0 flex-1 text-sm">
-                    <label htmlFor={`crit-${cr.id}`} className="block font-medium">{cr.label}</label>
+                    <label htmlFor={`crit-${cr.id}`} className="block font-medium">
+                      {cr.label}
+                    </label>
                     <span className="text-muted-foreground">
                       {cr.value || "—"}
                       {cr.eliminatory && " · éliminatoire"}
@@ -338,17 +422,33 @@ function CampaignPage() {
                     <div className="mt-1 flex gap-3 text-xs">
                       <CriterionDialog
                         title="Modifier le critère"
-                        defaultValues={{ kind: cr.kind, label: cr.label, value: cr.value, eliminatory: cr.eliminatory }}
+                        defaultValues={{
+                          kind: cr.kind,
+                          label: cr.label,
+                          value: cr.value,
+                          eliminatory: cr.eliminatory,
+                        }}
                         onSubmit={async (values) => {
-                          await saveCriterion({ data: { ...values, id: cr.id, campaignId: campaign.id } });
+                          await saveCriterion({
+                            data: { ...values, id: cr.id, campaignId: campaign.id },
+                          });
                           await refresh("Critère enregistré.");
                         }}
-                        trigger={<button type="button" className="font-medium text-primary hover:underline">Modifier<span className="sr-only"> {cr.label}</span></button>}
+                        trigger={
+                          <button
+                            type="button"
+                            className="font-medium text-primary hover:underline"
+                          >
+                            Modifier<span className="sr-only"> {cr.label}</span>
+                          </button>
+                        }
                       />
                       <button
                         type="button"
                         className="font-medium text-muted-foreground hover:text-destructive hover:underline"
-                        onClick={() => save(() => deleteCriterion({ data: { id: cr.id } }), "Critère supprimé.")}
+                        onClick={() =>
+                          save(() => deleteCriterion({ data: { id: cr.id } }), "Critère supprimé.")
+                        }
                       >
                         Supprimer<span className="sr-only"> {cr.label}</span>
                       </button>
@@ -363,7 +463,14 @@ function CampaignPage() {
                 await saveCriterion({ data: { ...values, campaignId: campaign.id } });
                 await refresh("Critère ajouté.");
               }}
-              trigger={<button type="button" className="mt-4 text-sm font-medium text-primary hover:underline">+ Ajouter un critère</button>}
+              trigger={
+                <button
+                  type="button"
+                  className="mt-4 text-sm font-medium text-primary hover:underline"
+                >
+                  + Ajouter un critère
+                </button>
+              }
             />
           </div>
           <AxesEditor
@@ -376,7 +483,8 @@ function CampaignPage() {
             }}
           />
           <p className="text-sm text-muted-foreground">
-            Source Gmail : <span className="font-mono text-xs">{campaign.gmailLabel || "non renseignée"}</span>
+            Source Gmail :{" "}
+            <span className="font-mono text-xs">{campaign.gmailLabel || "non renseignée"}</span>
           </p>
         </aside>
       </div>
@@ -392,7 +500,11 @@ function Breakdown({ rows }: { rows: AxisRow[] }) {
         <div key={r.axis.id}>
           <dt className="truncate text-muted-foreground">{r.axis.label}</dt>
           <dd className="font-medium tabular-nums">
-            {r.score === null ? <span className="text-muted-foreground">non noté</span> : `${r.points}/${r.axis.weight}`}
+            {r.score === null ? (
+              <span className="text-muted-foreground">non noté</span>
+            ) : (
+              `${r.points}/${r.axis.weight}`
+            )}
           </dd>
         </div>
       ))}

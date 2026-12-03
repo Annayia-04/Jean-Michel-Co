@@ -9,6 +9,7 @@ import { account, session, twoFactor, user, verification } from "./db/schema";
 import { sendMail } from "./mail";
 import { getStoredSettings } from "./settings";
 import { estPosteDeTravail, utilisateurDuPoste } from "./session-poste";
+import { COOKIE_MODE_SESSION, type ModeSession } from "@/lib/poste";
 
 const NO_BACKUP_EMAIL =
   "Aucune adresse e-mail de secours n'est enregistrée pour ce compte. Demandez à l'administrateur de réinitialiser votre double authentification.";
@@ -35,7 +36,6 @@ function loginCodeMessage(to: string, code: string) {
 // « localhost » et « 127.0.0.1 » désignent la même machine : la connexion doit marcher avec les deux
 // adresses (sinon refus « origine invalide », affiché comme un mauvais mot de passe).
 function localOrigins() {
-  if (process.env["VERCEL"] && !process.env["BETTER_AUTH_URL"]) return [];
   try {
     const url = new URL(process.env["BETTER_AUTH_URL"] ?? "http://localhost:8080");
     if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return [];
@@ -47,28 +47,12 @@ function localOrigins() {
   }
 }
 
-// Démo en ligne sur Vercel : adresses fournies par Vercel (site de production, déploiement, branche),
-// pour que la connexion marche sans régler BETTER_AUTH_URL à la main.
-function vercelOrigins() {
-  if (!process.env["VERCEL"]) return [];
-  return ["VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL", "VERCEL_BRANCH_URL"]
-    .map((key) => process.env[key])
-    .filter((host): host is string => Boolean(host))
-    .map((host) => `https://${host}`);
-}
-
-function baseUrl() {
-  if (process.env["BETTER_AUTH_URL"]) return process.env["BETTER_AUTH_URL"];
-  const production = process.env["VERCEL"] && process.env["VERCEL_PROJECT_PRODUCTION_URL"];
-  return production ? `https://${production}` : undefined;
-}
-
 async function createAuth() {
   const db = await getDb();
-  const url = baseUrl();
+  const url = process.env["BETTER_AUTH_URL"];
   return betterAuth({
     ...(url ? { baseURL: url } : {}),
-    trustedOrigins: [...localOrigins(), ...vercelOrigins()],
+    trustedOrigins: localOrigins(),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: { user, session, account, verification, twoFactor },
@@ -155,10 +139,48 @@ export type SessionUser = {
   backupEmail: string | null;
 };
 
+/** Le mode de session demandé par le navigateur (« compte » = vraie connexion par mot de passe). */
+export function modeSession(headers: Headers): ModeSession {
+  const biscuit = lireBiscuit(headers, COOKIE_MODE_SESSION);
+  return biscuit === "compte" ? "compte" : "poste";
+}
+
+function lireBiscuit(headers: Headers, nom: string): string | null {
+  const brut = headers.get("cookie");
+  if (!brut) return null;
+  for (const morceau of brut.split(";")) {
+    const [cle, ...reste] = morceau.trim().split("=");
+    if (cle === nom) return decodeURIComponent(reste.join("="));
+  }
+  return null;
+}
+
+// Session d'un poste (application de bureau) : une par lancement du serveur. Les approbations
+// d'envoi y sont rattachées ; elles ne survivent donc pas à un redémarrage (elles sont en mémoire).
+const SESSION_DU_POSTE = `poste:${crypto.randomUUID()}`;
+
+// Personne connectée et identifiant de sa session. L'identifiant ne part jamais au navigateur :
+// il sert à lier une approbation d'envoi à la session qui l'a donnée (directive § 5.2).
+export async function lireSession(
+  headers: Headers,
+): Promise<{ user: SessionUser; sessionId: string } | null> {
+  if (estPosteDeTravail() && modeSession(headers) !== "compte") {
+    const user = await getSessionUser(headers);
+    return user ? { user, sessionId: SESSION_DU_POSTE } : null;
+  }
+  const auth = await getAuth();
+  const result = await auth.api.getSession({ headers });
+  const user = result ? await getSessionUser(headers) : null;
+  return result && user ? { user, sessionId: `compte:${result.session.id}` } : null;
+}
+
 export async function getSessionUser(headers: Headers): Promise<SessionUser | null> {
   // Bureau : une seule session, celle du poste. Aucun mot de passe à demander à des collègues
   // pour lire des documents qui sont déjà dans leur dossier utilisateur.
-  if (estPosteDeTravail()) {
+  //
+  // Exception : le mode « compte », demandé pour une démonstration — on se déconnecte vraiment
+  // et on entre sous une autre identité. Il exige alors une session Better Auth, comme en ligne.
+  if (estPosteDeTravail() && modeSession(headers) !== "compte") {
     const poste = await utilisateurDuPoste();
     return {
       id: poste.id,
@@ -254,4 +276,19 @@ export async function setUserPassword(userId: string, password: string) {
   const ctx = await auth.$context;
   await ctx.internalAdapter.updatePassword(userId, await ctx.password.hash(password));
   await ctx.internalAdapter.deleteUserSessions(userId);
+}
+
+// Pour les envois vers une IA : la personne autorisée ET l'identifiant de sa session, auquel
+// l'approbation est liée (directive § 5.2). À appeler dans le gestionnaire d'une fonction serveur
+// (après le middleware requireUser) ; l'identifiant reste sur le serveur.
+export async function personneEtSession() {
+  const { getRequest } = await import("@tanstack/react-start/server");
+  const lu = await lireSession(getRequest().headers);
+  if (!lu) throw new Error("Session expirée : reconnectez-vous.");
+  if (await mustConfigureTwoFactor(lu.user)) {
+    throw new Error(
+      "La double authentification est obligatoire : configurez-la depuis « Mon compte ».",
+    );
+  }
+  return { userId: lu.user.id, sessionId: lu.sessionId };
 }

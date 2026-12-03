@@ -1,3 +1,4 @@
+import { exigerTri } from "../lib/fonctions-coupees";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { findLeaks, restore } from "../lib/pseudonymize";
@@ -52,6 +53,7 @@ export type CvSortPlan = {
 };
 
 export async function checkCvSortPlan(ids: string[], consigne: string): Promise<CvSortPlan> {
+  exigerTri();
   const wanted = [...new Set(ids.map((s) => s.trim()).filter(Boolean))];
   if (!wanted.length) throw new Error("Aucun CV indiqué : utilise lister_documents (dossier cv).");
   if (wanted.length > MAX_CV_TRI) {
@@ -71,6 +73,7 @@ export async function checkCvSortPlan(ids: string[], consigne: string): Promise<
 }
 
 export async function startCvSort(plan: CvSortPlan, userId: string, conversationId: string | null) {
+  exigerTri();
   const db = await getDb();
   const [row] = await db
     .insert(assistantTasks)
@@ -186,8 +189,17 @@ async function noteCv(
       },
       (v) => noteSchema.parse(v),
     );
+    // Un critère sans note n'est pas un zéro : le CV n'est pas classé, et on le dit.
+    const manquants = axes.filter(
+      (a) => typeof r.scores[a.id] !== "number" || !Number.isFinite(r.scores[a.id]),
+    );
+    if (manquants.length) {
+      return vide(
+        `L'IA n'a pas noté ${manquants.length} critère(s) : ce CV n'est pas classé. Relancez le tri pour ce CV.`,
+      );
+    }
     const scores = Object.fromEntries(
-      axes.map((a) => [a.id, Math.max(0, Math.min(100, Math.round(r.scores[a.id] ?? 0)))]),
+      axes.map((a) => [a.id, Math.max(0, Math.min(100, Math.round(r.scores[a.id]!)))]),
     );
     const clean = (s: string) => neutralize(s.trim(), allowed).slice(0, 300);
     return {

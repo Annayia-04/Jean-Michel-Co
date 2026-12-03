@@ -1,12 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getSessionUser, mustConfigureTwoFactor } from "@/server/auth";
 import { pullModel } from "@/server/ollama";
-import { demarrerMoteur, dezipperMoteur, moteurInstalle, telechargerMoteur } from "@/server/runtime-local";
+import {
+  demarrerMoteur,
+  dezipperMoteur,
+  moteurInstalle,
+  telechargerMoteur,
+} from "@/server/runtime-local";
 import { getAiConfig } from "@/server/settings";
 
 // Téléchargement du modèle local, en flux d'événements.
 //
-// `GET /api/ia/modele?model=<nom>` ouvre un `EventSource` : chaque étape d'Ollama devient un
+// `GET /api/ia/modele` ouvre un `EventSource` (modèle des Réglages) : chaque étape d'Ollama devient un
 // événement `data: {...}` (libellé, pourcentage, octets). Le navigateur affiche la barre sans
 // attendre la fin du téléchargement, qui dure plusieurs minutes sur une connexion ordinaire.
 // Réservé à l'administrateur, comme la page Paramètres dont ce bouton dépend.
@@ -29,8 +34,9 @@ export const Route = createFileRoute("/api/ia/modele")({
 
         const config = await getAiConfig();
         // Le modèle vient du réglage enregistré, jamais de l'URL : on ne télécharge pas n'importe
-        // quoi dans Ollama depuis un simple lien.
-        const modele = new URL(request.url).searchParams.get("model") || config.ollama.model;
+        // quoi dans Ollama depuis un simple lien (lot L6 de l'audit, E3). Le paramètre `model`
+        // éventuel est ignoré : la page enregistre d'abord le réglage, puis lance ce flux.
+        const modele = config.ollama.model;
 
         const interruption = new AbortController();
         request.signal.addEventListener("abort", () => interruption.abort());
