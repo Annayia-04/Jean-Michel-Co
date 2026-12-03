@@ -19,6 +19,7 @@
     "test:envoi": "tsx scripts/tester-envoi-approuve.ts",
     "test:dictee": "tsx scripts/tester-dictee.ts",
     "test:gardes": "tsx scripts/tester-gardes.ts",
+    "test:ci": "npm run test:types && npm run test:pseudonymisation && npm run test:controle-sortie && npm run test:envoi && npm run test:dictee && npm run test:gardes",
     "reinitialiser-mot-de-passe": "tsx scripts/reinitialiser-mot-de-passe.ts",
     "desktop:prepare": "node scripts/preparer-desktop.mjs",
     "desktop:build": "npm run build && node scripts/preparer-desktop.mjs && tauri build",
