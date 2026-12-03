@@ -14,6 +14,7 @@ import {
 } from "../lib/instruction-schema";
 import { discriminatoryMotive } from "../lib/discrimination";
 import { campaignAxes, type ScoreAxis } from "../lib/scoring";
+import { controlerSortie } from "./controle-sortie";
 import { getDb } from "./db/client";
 import { campaigns, criteria, type Campaign, type Criterion } from "./db/schema";
 import { generateJson } from "./llm";
@@ -321,13 +322,26 @@ export async function proposeChanges(
     getStoredSettings(),
   ]);
 
+  // Contrôle commun avant envoi (lot L1 de l'audit, F7) : la consigne, tapée ou dictée, est un
+  // texte libre. Les mots déjà présents dans les réglages de la campagne (intitulé, critères) ne
+  // sont pas signalés : ils partent de toute façon dans la description du poste.
+  const reglages = describeSettings(campaign, list, campaignAxes(campaign));
+  await controlerSortie([
+    {
+      nom: "La consigne",
+      texte: text,
+      verifierMots: true,
+      motsAcceptes: [settings.organisation.name, ...(reglages.match(/\p{Lu}[\p{L}'’-]{2,}/gu) ?? [])],
+    },
+  ]);
+
   // OpenAI (clé des Paramètres) ou modèle Mistral local, selon le réglage.
   let raw: AiProposal;
   try {
     raw = await generateJson(
       {
         system: systemPrompt(settings.organisation.name, settings.organisation.aiContext),
-        user: `${describeSettings(campaign, list, campaignAxes(campaign))}\n\nConsigne de la recruteuse (texte brut, entre les balises) :\n<consigne>\n${text.replace(/[<>]/g, " ")}\n</consigne>`,
+        user: `${reglages}\n\nConsigne de la recruteuse (texte brut, entre les balises) :\n<consigne>\n${text.replace(/[<>]/g, " ")}\n</consigne>`,
         json: { name: "consigne_criteres", schema: aiProposalJsonSchema },
         timeoutMs: 60_000,
         maxRetries: 1,

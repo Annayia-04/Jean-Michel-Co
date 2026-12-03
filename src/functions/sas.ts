@@ -7,6 +7,7 @@ import {
   addStoredToCampaign,
   askAi,
   campaignBrief,
+  controlerEnvoiSas,
   forgetDocument,
   labelValues,
   listAnswers,
@@ -21,6 +22,8 @@ import {
   trashStoredDocument,
   validateDocument,
 } from "@/server/sas";
+import { SortieBloquee } from "@/server/controle-sortie";
+import { buildClaudeMessage } from "@/lib/sas";
 import { requireUser } from "./auth";
 import { docxBlob } from "@/lib/word-export";
 
@@ -31,7 +34,24 @@ const choicesSchema = z.object({
     .array(z.object({ kind: z.enum(KINDS), value: z.string().trim().min(2).max(200) }))
     .max(200),
   docType: z.enum(Object.keys(DOC_TYPES) as [keyof typeof DOC_TYPES, ...(keyof typeof DOC_TYPES)[]]).optional(),
+  dismissed: z.array(z.string().trim().min(1).max(200)).max(500).optional(),
 });
+
+// Mots signalés dans la demande et confirmés « non confidentiels » par la personne.
+const motsVerifiesSchema = z.array(z.string().trim().min(1).max(200)).max(100).default([]);
+
+// Envoi refusé par le contrôle commun : résultat lisible par la page (qui propose de confirmer
+// les mots à vérifier) plutôt qu'une erreur. Les autres erreurs passent telles quelles.
+async function siBloque<T>(envoi: () => Promise<T>) {
+  try {
+    return { statut: "ok" as const, ...(await envoi()) };
+  } catch (error) {
+    if (error instanceof SortieBloquee) {
+      return { statut: "bloque" as const, message: error.message, motsAVerifier: error.motsAVerifier };
+    }
+    throw error;
+  }
+}
 
 export const sasReceive = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -71,9 +91,29 @@ export const sasAsk = createServerFn({ method: "POST" })
       labeledText: z.string().min(1).max(400_000),
       request: z.string().trim().min(3, "Écrivez votre demande.").max(4_000),
       documentId: z.string().uuid().optional(),
+      motsVerifies: motsVerifiesSchema,
     }),
   )
-  .handler(({ data, context }) => askAi(data.labeledText, data.request, data.documentId, context.user.id));
+  .handler(({ data, context }) =>
+    siBloque(() => askAi(data.labeledText, data.request, data.documentId, context.user.id, data.motsVerifies)),
+  );
+
+// Copier-coller vers son propre Claude : même contrôle que l'envoi direct, avant toute copie.
+export const sasCopy = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      labeledText: z.string().min(1).max(400_000),
+      request: z.string().trim().min(3, "Écrivez votre demande avant de copier.").max(4_000),
+      motsVerifies: motsVerifiesSchema,
+    }),
+  )
+  .handler(({ data }) =>
+    siBloque(async () => {
+      await controlerEnvoiSas(data.labeledText, data.request, data.motsVerifies);
+      return { message: buildClaudeMessage(data.request, data.labeledText) };
+    }),
+  );
 
 export const sasStore = createServerFn({ method: "POST" })
   .middleware([requireUser])

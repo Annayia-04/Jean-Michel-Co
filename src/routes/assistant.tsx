@@ -684,17 +684,18 @@ function Assistant() {
                     </p>
                   ) : null}
                   {rel.suspects.length ? (
-                    <p className="jmc-carte__aide">
-                      Restés lisibles, à vérifier si l'un d'eux est un nom :{" "}
+                    <p className="jmc-carte__alerte">
+                      À vérifier avant de valider (un nom ?) :{" "}
                       {rel.suspects.slice(0, 8).join(", ")}
-                      {rel.suspects.length > 8 ? "…" : ""}
+                      {rel.suspects.length > 8 ? "…" : ""}. Ouvrez le détail pour masquer chaque
+                      mot ou confirmer qu'il n'est pas confidentiel.
                     </p>
                   ) : null}
                   <div className="jmc-boutons">
                     <button
                       type="button"
                       className="jm-btn"
-                      disabled={lecture !== null}
+                      disabled={lecture !== null || rel.suspects.length > 0}
                       onClick={() => void joindreRelu()}
                     >
                       Valider le masquage
@@ -994,7 +995,7 @@ function Assistant() {
             type="button"
             className="jm-btn"
             style={{ width: "100%" }}
-            disabled={lecture !== null || conflit}
+            disabled={lecture !== null || conflit || rel.suspects.length > 0}
             onClick={() => void joindreRelu()}
           >
             Valider le masquage
