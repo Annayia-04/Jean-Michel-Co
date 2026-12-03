@@ -108,10 +108,18 @@ jobs:
         run: npm run lint
       - name: Tests sur le corpus fictif
         if: steps.app.outputs.presente == 'true'
+        # Tests métier sans base, sans IA (fournisseur simulé), sans réseau. Chaque script sort en
+        # erreur au moindre échec (vérifié par mutation, voir la PR). « test:ci » les enchaîne tous ;
+        # une branche plus ancienne sans cette commande garde les deux tests d'origine.
         run: |
-          npm run test:types
-          npm run test:pseudonymisation
-          if npm run | grep -q "test:controle-sortie"; then npm run test:controle-sortie; fi
+          set -e
+          if npm run | grep -q "test:ci"; then
+            npm run test:ci
+          else
+            npm run test:types
+            npm run test:pseudonymisation
+            if npm run | grep -q "test:controle-sortie"; then npm run test:controle-sortie; fi
+          fi
       - name: Construction
         if: steps.app.outputs.presente == 'true'
         run: npm run build
