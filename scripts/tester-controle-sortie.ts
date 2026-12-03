@@ -46,7 +46,7 @@ verifier(
 // 2. Valeur connue de la table citée dans la demande : bloquée comme fuite.
 const connues = table.entries.filter((e) => e.kind === "PERSONNE" || e.kind === "ENTREPRISE");
 const nonBloquees = connues.filter(
-  (e) => !demande(`Compare avec le contrat de ${e.value}.`).some((b) => b.fuites.length > 0),
+  (e) => !demande(`Compare avec le contrat de ${e.value}.`).some((b) => b.fuites > 0),
 );
 verifier(
   `${connues.length} personnes et entreprises connues bloquées dans une demande`,

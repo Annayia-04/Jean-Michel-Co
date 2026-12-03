@@ -1,4 +1,11 @@
-import { DEFAULT_KEEP, findLeaks, normalize, type Table } from "./pseudonymize";
+import {
+  coordonneesEnClair,
+  DEFAULT_KEEP,
+  findLeaks,
+  normalize,
+  type Kind,
+  type Table,
+} from "./pseudonymize";
 import { PROMPTS } from "./sas";
 
 // Contrôle unique de ce qui part vers une IA (règle 2 d'AGENTS.md, lot L1 de l'audit).
@@ -8,10 +15,15 @@ import { PROMPTS } from "./sas";
 // Chaque canal (document, demande libre, consigne tapée ou dictée, pièces jointes, nom de fichier,
 // métadonnées) passe par `controlerSortie` avant l'envoi. Deux vérifications :
 // - fuites : une valeur connue de la table de correspondance encore en clair. Toujours bloquant.
+// - coordonnées : e-mail, téléphone ou IBAN en clair, connus de la table ou non (une adresse tapée
+//   dans une demande libre n'y est pas). Toujours bloquant, sur tous les canaux.
 // - mots à vérifier : un mot qui ressemble à un nom propre sans être étiqueté. Bloquant pour les
 //   textes saisis librement (demande, consigne), qui ne passent pas par la relecture ; la personne
 //   les remplace par une étiquette, reformule, ou confirme un par un qu'ils ne sont pas confidentiels.
 // Pas de repli : en cas de doute, rien ne part.
+// Aucune valeur sensible dans le message d'erreur (il peut finir dans un journal) : seulement le
+// canal, le type et le nombre. Les mots à vérifier, tapés par la personne elle-même, lui sont
+// rendus à part (champ `motsAVerifier`) pour qu'elle les confirme un par un à l'écran.
 
 // Mots courants écrits avec une majuscule (titres, mois, sigles) : jamais signalés.
 const COMMON = new Set(
@@ -62,6 +74,12 @@ const MOTS_DES_DEMANDES = [
   ...PROMPTS.flatMap((p) => p.text.match(/\p{Lu}[\p{L}'’-]{2,}/gu) ?? []),
 ];
 
+// Mots à vérifier d'un texte saisi librement : la même règle que le contrôle d'envoi, pour que
+// l'écran de relecture montre exactement ce qui bloquerait.
+export function motsAVerifierDemande(texte: string, acceptes: string[] = []) {
+  return suspectWords(texte, [...MOTS_DES_DEMANDES, ...acceptes]);
+}
+
 export type Canal = {
   // Nom affiché dans le message de blocage : « la demande », « le document »…
   nom: string;
@@ -72,7 +90,20 @@ export type Canal = {
   motsAcceptes?: string[];
 };
 
-export type Blocage = { canal: string; fuites: string[]; motsAVerifier: string[] };
+export type Blocage = {
+  canal: string;
+  // Nombre de valeurs connues de la table encore en clair (jamais les valeurs elles-mêmes).
+  fuites: number;
+  coordonnees: { kind: Kind; nombre: number }[];
+  motsAVerifier: string[];
+};
+
+const NOMS_COORDONNEES: Partial<Record<Kind, [string, string]>> = {
+  EMAIL: ["adresse e-mail", "adresses e-mail"],
+  TELEPHONE: ["numéro de téléphone", "numéros de téléphone"],
+  IBAN: ["IBAN", "IBAN"],
+};
+const compter = (n: number, [un, plusieurs]: [string, string]) => `${n} ${n > 1 ? plusieurs : un}`;
 
 export class SortieBloquee extends Error {
   constructor(readonly blocages: Blocage[]) {
@@ -85,27 +116,31 @@ export class SortieBloquee extends Error {
   }
 }
 
-function messageDeBlocage(blocages: Blocage[]) {
+export function messageDeBlocage(blocages: Blocage[]) {
   const parties = blocages.map((b) => {
     const morceaux = [
-      b.fuites.length ? `données connues en clair (${b.fuites.join(", ")})` : "",
-      b.motsAVerifier.length ? `mots à vérifier (${b.motsAVerifier.join(", ")})` : "",
+      b.fuites ? compter(b.fuites, ["donnée connue en clair", "données connues en clair"]) : "",
+      ...b.coordonnees.map((c) => compter(c.nombre, NOMS_COORDONNEES[c.kind] ?? ["coordonnée", "coordonnées"])),
+      b.motsAVerifier.length
+        ? `${compter(b.motsAVerifier.length, ["mot à vérifier", "mots à vérifier"])} (listés à l'écran)`
+        : "",
     ].filter(Boolean);
-    return `${b.canal} : ${morceaux.join(" ; ")}`;
+    return `${b.canal} : ${morceaux.join(", ")}`;
   });
-  return `Envoi bloqué, rien n'est parti. ${parties.join(". ")}. Remplacez ces mots par une étiquette ([PERSONNE_1]…), reformulez, ou confirmez qu'ils ne sont pas confidentiels.`;
+  return `Envoi bloqué, rien n'est parti. ${parties.join(". ")}. Remplacez ces éléments par une étiquette ([PERSONNE_1]…), reformulez, ou confirmez que les mots signalés ne sont pas confidentiels.`;
 }
 
 export function examinerSortie(canaux: Canal[], table: Table): Blocage[] {
   const blocages: Blocage[] = [];
   for (const c of canaux) {
     if (!c.texte.trim()) continue;
-    const fuites = findLeaks(c.texte, table);
+    const fuites = findLeaks(c.texte, table).length;
+    const coordonnees = coordonneesEnClair(c.texte);
     const motsAVerifier = c.verifierMots
       ? suspectWords(c.texte, [...MOTS_DES_DEMANDES, ...(c.motsAcceptes ?? [])])
       : [];
-    if (fuites.length || motsAVerifier.length)
-      blocages.push({ canal: c.nom, fuites, motsAVerifier });
+    if (fuites || coordonnees.length || motsAVerifier.length)
+      blocages.push({ canal: c.nom, fuites, coordonnees, motsAVerifier });
   }
   return blocages;
 }

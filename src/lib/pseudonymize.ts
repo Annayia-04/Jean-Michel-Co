@@ -487,6 +487,19 @@ export function restore(text: string, table: Table) {
 }
 
 // Contrôle final avant envoi : aucune valeur connue de la table ne doit subsister dans le texte.
+// Coordonnées encore en clair dans un texte qui va partir, qu'elles soient connues de la table ou
+// non (une adresse tapée dans une demande libre ne l'est pas) : e-mail, téléphone, IBAN. Ne renvoie
+// que le type et le nombre, jamais la valeur, pour qu'aucun message ni journal ne la reproduise.
+const KINDS_COORDONNEES = new Set<Kind>(["EMAIL", "TELEPHONE", "IBAN"]);
+export function coordonneesEnClair(labeled: string): { kind: Kind; nombre: number }[] {
+  const text = withoutLabels(labeled);
+  const compte = new Map<Kind, number>();
+  for (const s of collect(text, [])) {
+    if (KINDS_COORDONNEES.has(s.kind)) compte.set(s.kind, (compte.get(s.kind) ?? 0) + 1);
+  }
+  return [...compte].map(([kind, nombre]) => ({ kind, nombre }));
+}
+
 export function findLeaks(labeled: string, table: Table) {
   const text = withoutLabels(labeled);
   const leaks = new Set<string>();
