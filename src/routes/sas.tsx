@@ -17,6 +17,7 @@ import {
   sasAsk,
   sasBrouillon,
   sasCopy,
+  sasPrepareAsk,
   sasCampaignBrief,
   sasForget,
   sasLabelValues,
@@ -132,12 +133,19 @@ function SasPage() {
   const [lot, setLot] = useState({ index: 0, total: 0 });
   const [taskStart, setTaskStart] = useState(0);
   const [reviewSeconds, setReviewSeconds] = useState(0);
-  const [validatedText, setValidatedText] = useState("");
   const [promptId, setPromptId] = useState<string>(preset.demande ?? "resume");
   const [request, setRequest] = useState("");
   // Contrôle commun avant envoi : mots de la demande signalés, et ceux confirmés non confidentiels.
   const [blocage, setBlocage] = useState<{ message: string; mots: string[] } | null>(null);
   const [motsVerifies, setMotsVerifies] = useState<string[]>([]);
+  // Envoi préparé par le serveur, en attente de confirmation : ce qui va partir et vers où.
+  const [envoiPrepare, setEnvoiPrepare] = useState<{
+    approvalId: string;
+    destination: string;
+    horsDuPoste: boolean;
+    request: string;
+    caracteres: number;
+  } | null>(null);
   const [answer, setAnswer] = useState("");
   const [restored, setRestored] = useState<Restored | null>(null);
   const [taskSeconds, setTaskSeconds] = useState(0);
@@ -195,13 +203,13 @@ function SasPage() {
     if (preview && step === "relecture") void sasForget({ data: { id: preview.id } });
     setStep("depot");
     r.clear();
-    setValidatedText("");
     setAnswer("");
     setRestored(null);
     setStoredName(null);
     setStoredId(null);
     setBlocage(null);
     setMotsVerifies([]);
+    setEnvoiPrepare(null);
     suivant();
   }
 
@@ -269,7 +277,6 @@ function SasPage() {
       const v = await sasValidate({ data: { id: preview.id, keep, manual, docType, dismissed: r.dismissed } });
       setStoredId(v.storedId || null);
       setReviewSeconds(Math.round((Date.now() - r.reviewStart) / 1000));
-      setValidatedText(v.labeledText);
       setStep("demande");
     } catch (e) {
       toast.error(errorText(e, "Validation impossible."));
@@ -284,8 +291,9 @@ function SasPage() {
       toast.error("Écrivez votre demande avant de copier.");
       return;
     }
+    if (!storedId) return;
     try {
-      const c = await sasCopy({ data: { labeledText: validatedText, request, motsVerifies: verifies } });
+      const c = await sasCopy({ data: { documentId: storedId, request, motsVerifies: verifies } });
       if (c.statut === "bloque") {
         setBlocage({ message: c.message, mots: c.motsAVerifier });
         return;
@@ -335,13 +343,37 @@ function SasPage() {
     if (step === "demande" && docType === "cv" && !campaignId && campaigns[0]) void applyCampaign(campaigns[0].id);
   }, [step, docType, campaignId, campaigns]);
 
-  // Envoi direct à l'IA (clé OpenAI des Paramètres) : la réponse revient avec les vrais noms.
-  async function askNow() {
+  // Toute modification de la demande invalide l'envoi préparé : il faudra le confirmer à nouveau.
+  useEffect(() => {
+    setEnvoiPrepare(null);
+  }, [request]);
+
+  // Étape 1 de l'envoi : le serveur contrôle et montre ce qui va partir, et vers où.
+  async function prepareSend() {
+    if (!storedId) return;
     setBusy(true);
     try {
-      const r = await sasAsk({
-        data: { labeledText: validatedText, request, documentId: storedId ?? undefined, motsVerifies },
-      });
+      const p = await sasPrepareAsk({ data: { documentId: storedId, request, motsVerifies } });
+      if (p.statut === "bloque") {
+        setBlocage({ message: p.message, mots: p.motsAVerifier });
+        return;
+      }
+      setBlocage(null);
+      setEnvoiPrepare(p);
+    } catch (e) {
+      toast.error(errorText(e, "Préparation de l'envoi impossible."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Étape 2 : envoi confirmé ; la réponse revient avec les vrais noms.
+  async function askNow() {
+    if (!envoiPrepare) return;
+    setBusy(true);
+    try {
+      const r = await sasAsk({ data: { approvalId: envoiPrepare.approvalId } });
+      setEnvoiPrepare(null);
       if (r.statut === "bloque") {
         setBlocage({ message: r.message, mots: r.motsAVerifier });
         return;
@@ -428,7 +460,7 @@ function SasPage() {
       setStoredName(doc.fileName);
       setStoredId(id);
       setBlocage(null);
-      setValidatedText(doc.labeledText);
+      setEnvoiPrepare(null);
       setDocType(doc.docType);
       setAnswer("");
       setRestored(null);
@@ -799,6 +831,31 @@ function SasPage() {
           )}
           <label className="mt-4 block text-sm font-medium" htmlFor="request">Votre demande (modifiable)</label>
           <Textarea id="request" rows={5} value={request} onChange={(e) => setRequest(e.target.value)} className="mt-1" />
+          {envoiPrepare && (
+            <div role="region" aria-labelledby="envoi-titre" className="mt-3 rounded-md border border-border bg-secondary/40 p-3 text-sm">
+              <h3 id="envoi-titre" className="font-medium">Vérifiez avant l'envoi</h3>
+              <dl className="mt-2 grid gap-1 sm:grid-cols-[10rem_1fr]">
+                <dt className="text-muted-foreground">Destination</dt>
+                <dd className={envoiPrepare.horsDuPoste ? "font-medium text-amber-900" : "font-medium"}>
+                  {envoiPrepare.destination}
+                </dd>
+                <dt className="text-muted-foreground">Demande</dt>
+                <dd className="whitespace-pre-wrap">{envoiPrepare.request}</dd>
+                <dt className="text-muted-foreground">Document</dt>
+                <dd>Version étiquetée validée ({envoiPrepare.caracteres.toLocaleString("fr-FR")} caractères)</dd>
+              </dl>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button disabled={busy} onClick={() => void askNow()}>
+                  {busy
+                    ? "L'IA rédige sa réponse…"
+                    : `Confirmer l'envoi (${envoiPrepare.horsDuPoste ? "hors du poste" : "sur ce poste"})`}
+                </Button>
+                <Button variant="outline" disabled={busy} onClick={() => setEnvoiPrepare(null)}>
+                  Annuler
+                </Button>
+              </div>
+            </div>
+          )}
           {blocage && (
             <div role="alert" className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
               <p>{blocage.message}</p>
@@ -818,8 +875,11 @@ function SasPage() {
             </div>
           )}
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Button disabled={busy || !request.trim()} onClick={() => void askNow()}>
-              {busy ? "L'IA rédige sa réponse…" : "Envoyer à l'IA"}
+            <Button
+              disabled={busy || !request.trim() || !storedId || envoiPrepare !== null}
+              onClick={() => void prepareSend()}
+            >
+              Préparer l'envoi à l'IA
             </Button>
             <Button
               variant="outline"

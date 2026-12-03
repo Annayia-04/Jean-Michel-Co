@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -22,7 +22,7 @@ import {
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { campaigns, criteria, sasAnswers, sasDocuments, user } from "./db/schema";
-import { generateText } from "./llm";
+import { destinationIa, generateText } from "./llm";
 import { purgeExpired } from "./purge";
 import { loadTable, updateTable } from "./correspondance";
 import { dataDir } from "./data-dir";
@@ -406,24 +406,86 @@ export async function controlerEnvoiSas(labeledText: string, request: string, mo
   ]);
 }
 
-export async function askAi(
-  labeledText: string,
-  request: string,
-  documentId?: string,
-  userId?: string,
-  motsVerifies: string[] = [],
-) {
-  await controlerEnvoiSas(labeledText, request, motsVerifies);
-  // OpenAI (clé des Paramètres) ou modèle Mistral local, selon le réglage.
+// Approbation liée au contenu (lot L2 de l'audit, F2) : le navigateur n'envoie jamais le texte.
+// 1. prepareAsk relit la version validée enregistrée, la contrôle, et renvoie à la personne ce qui
+//    va partir (destination, demande) avec un jeton d'approbation à usage unique ;
+// 2. askAi, sur confirmation, recalcule l'empreinte (texte + demande + destination) : si l'un des
+//    trois a changé depuis, l'envoi est refusé et il faut une nouvelle validation.
+type Approbation = {
+  userId: string;
+  documentId: string;
+  request: string;
+  motsVerifies: string[];
+  empreinte: string;
+  createdAt: number;
+};
+
+const APPROBATION_TTL_MS = 15 * 60_000;
+const ga = globalThis as unknown as { __jmApprobationsSas?: Map<string, Approbation> };
+const approbations = (ga.__jmApprobationsSas ??= new Map());
+
+function empreinteEnvoi(labeledText: string, request: string, destination: string) {
+  return createHash("sha256").update(JSON.stringify([labeledText, request, destination])).digest("hex");
+}
+
+export async function prepareAsk(documentId: string, request: string, motsVerifies: string[], userId: string) {
+  const doc = await storedForAi(documentId);
+  await controlerEnvoiSas(doc.labeledText, request, motsVerifies);
+  const destination = await destinationIa();
+  const limite = Date.now() - APPROBATION_TTL_MS;
+  for (const [k, v] of approbations) {
+    // Une seule approbation en cours par personne : la précédente devient caduque.
+    if (v.createdAt < limite || v.userId === userId) approbations.delete(k);
+  }
+  const approvalId = randomUUID();
+  approbations.set(approvalId, {
+    userId,
+    documentId,
+    request,
+    motsVerifies,
+    empreinte: empreinteEnvoi(doc.labeledText, request, destination.cle),
+    createdAt: Date.now(),
+  });
+  return {
+    approvalId,
+    destination: destination.libelle,
+    horsDuPoste: destination.horsDuPoste,
+    request,
+    caracteres: doc.labeledText.length,
+  };
+}
+
+export async function askAi(approvalId: string, userId: string) {
+  const a = approbations.get(approvalId);
+  if (!a || a.userId !== userId || Date.now() - a.createdAt > APPROBATION_TTL_MS) {
+    throw new Error("Approbation expirée ou déjà utilisée : relancez l'envoi.");
+  }
+  approbations.delete(approvalId); // usage unique
+  const doc = await storedForAi(a.documentId);
+  const destination = await destinationIa();
+  if (empreinteEnvoi(doc.labeledText, a.request, destination.cle) !== a.empreinte) {
+    throw new Error(
+      "Le document, la demande ou la destination a changé depuis votre approbation : rien n'est parti. Vérifiez puis renvoyez.",
+    );
+  }
+  await controlerEnvoiSas(doc.labeledText, a.request, a.motsVerifies);
   const answer = await generateText({
     system: SYSTEM_PROMPT,
-    user: buildClaudeMessage(request, labeledText),
+    user: buildClaudeMessage(a.request, doc.labeledText),
     timeoutMs: 180_000,
     maxRetries: 1,
+    provider: destination.provider,
   });
   if (!answer) throw new Error("Réponse vide de l'IA : réessayez.");
-  if (documentId && userId) await saveAnswer(documentId, request, answer, userId);
+  await saveAnswer(a.documentId, a.request, answer, userId);
   return { answer, ...(await restoreAnswer(answer)) };
+}
+
+// Copier-coller vers son propre Claude : texte relu depuis la version validée, même contrôle.
+export async function copyForClaude(documentId: string, request: string, motsVerifies: string[]) {
+  const doc = await storedForAi(documentId);
+  await controlerEnvoiSas(doc.labeledText, request, motsVerifies);
+  return { message: buildClaudeMessage(request, doc.labeledText) };
 }
 
 // Restauration de la réponse de l'IA : étiquettes reconnues remplacées, inconnues signalées.
