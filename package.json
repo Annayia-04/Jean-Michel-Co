@@ -17,6 +17,7 @@
     "test:types": "tsx scripts/tester-types.ts",
     "test:controle-sortie": "tsx scripts/tester-controle-sortie.ts",
     "test:envoi": "tsx scripts/tester-envoi-approuve.ts",
+    "test:dictee": "tsx scripts/tester-dictee.ts",
     "reinitialiser-mot-de-passe": "tsx scripts/reinitialiser-mot-de-passe.ts",
     "desktop:prepare": "node scripts/preparer-desktop.mjs",
     "desktop:build": "npm run build && node scripts/preparer-desktop.mjs && tauri build",

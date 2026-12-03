@@ -125,9 +125,10 @@ function Assistant() {
   const [attente, setAttente] = useState<File[]>([]);
   const [lot, setLot] = useState({ index: 0, total: 0 });
   const [lecture, setLecture] = useState<string | null>(null);
-  // Dictée : l'audio part chez OpenAI pour transcription (même chaîne que la consigne vocale).
+  // Dictée : transcrite sur ce poste (Whisper local) ; la transcription en ligne est coupée (P2).
   const [dictee, setDictee] = useState<"idle" | "transcription" | "erreur">("idle");
   const champDemande = useRef<HTMLTextAreaElement | null>(null);
+  const dicteeEnCours = useRef(false);
 
   const micro = useVoiceRecorder({
     onRecorded: (fichier) => void transcrire(fichier),
@@ -156,6 +157,8 @@ function Assistant() {
       toast.error(erreur instanceof Error ? erreur.message : "La transcription a échoué.");
     }
   }
+  dicteeEnCours.current =
+    micro.status === "recording" || micro.status === "starting" || dictee === "transcription";
   const [survol, setSurvol] = useState(false);
   const fichiers = useRef<HTMLInputElement>(null);
   const relectureDoc = useRef<HTMLHeadingElement>(null);
@@ -283,6 +286,11 @@ function Assistant() {
   async function preparer(demande: string, manual: ManualTerm[] = [], motsVerifies: string[] = []) {
     const text = demande.trim();
     if (text.length < 3) return;
+    // Pas d'envoi pendant une dictée : la fin de la phrase n'est pas encore dans la demande.
+    if (dicteeEnCours.current) {
+      toast.info("Terminez d'abord la dictée : la demande partira ensuite.");
+      return;
+    }
     setEtat("preparation");
     try {
       const p = await assistantPrepare({
@@ -346,7 +354,7 @@ function Assistant() {
   }
 
   async function valider() {
-    if (!prepared) return;
+    if (!prepared || dicteeEnCours.current) return;
     const { approvalId, original, documents: docs } = prepared;
     setPrepared(null);
     // Les documents joints partent avec cette demande : la suivante repart sans pièce jointe.
@@ -1090,7 +1098,7 @@ function Assistant() {
                   <button
                     type="submit"
                     className="jmc-envoi"
-                    disabled={!texte.trim() || occupe || prepared !== null}
+                    disabled={!texte.trim() || occupe || prepared !== null || dicteeEnCours.current}
                     aria-label="Préparer l'envoi"
                     title="Préparer l'envoi (Entrée)"
                   >
