@@ -217,13 +217,22 @@ function Anonymiser() {
               <ul className="jm-liste">
                 {documents.map((document, index) => (
                   <li key={document.id}>
-                    <span className="jm-liste__no" aria-hidden="true">
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                    <span className="jm-liste__nom">{document.fileName}</span>
-                    <span className="jm-liste__dossier">
-                      {FOLDER_LABELS[document.docType] ?? DOC_TYPES.autre}
-                    </span>
+                    {/* Même liste que la colonne de droite des autres écrans : elle doit ouvrir
+                        le document, pas seulement le nommer. Cette page avait sa propre copie. */}
+                    <Link
+                      to="/document/$id"
+                      params={{ id: document.id }}
+                      className="jm-liste__lien"
+                    >
+                      <span className="jm-liste__no" aria-hidden="true">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span className="jm-liste__nom">{document.fileName}</span>
+                      <span className="jm-liste__dossier">
+                        {FOLDER_LABELS[document.docType] ?? DOC_TYPES.autre}
+                      </span>
+                      <span className="jm-sr">Ouvrir le document</span>
+                    </Link>
                   </li>
                 ))}
               </ul>
