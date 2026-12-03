@@ -1,4 +1,5 @@
 import { Link, useRouteContext } from "@tanstack/react-router";
+import { ESPACE_RH_ACTIF } from "@/lib/fonctions-coupees";
 import type { ReactNode } from "react";
 
 // Coque à trois colonnes de la maquette V2 (WIREFRAMES_V2 § 0) :
@@ -20,7 +21,8 @@ const SECTIONS = [
 // bien — les supprimer rendrait les réglages inaccessibles — mais elles sont séparées et nommées,
 // pour que la moitié repeinté ne passe pas pour un oubli (Steve, ECRANS_NON_DESSINES § 4).
 const SECTIONS_RH = [
-  { to: "/rh", icone: "◇", libelle: "RH" },
+  // Espace RH masqué (lot L4) : seule l'entrée « Historique » reste.
+  ...(ESPACE_RH_ACTIF ? ([{ to: "/rh", icone: "◇", libelle: "RH" }] as const) : []),
   { to: "/historique", icone: "☰", libelle: "Historique" },
 ] as const;
 const SECTIONS_COMPTE = [{ to: "/mon-compte", icone: "◑", libelle: "Mon compte" }] as const;

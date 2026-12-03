@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { redirigerSiRhCoupe } from "@/lib/fonctions-coupees";
 import { format, parseISO } from "date-fns";
 import { fr } from "date-fns/locale";
 import { AppShell } from "@/components/AppShell";
@@ -10,6 +11,8 @@ import { getSetupChecklist } from "@/functions/settings";
 import { describeEvent } from "@/lib/pipeline";
 
 export const Route = createFileRoute("/rh")({
+  // Espace RH masqué (lot L4, B9) : voir src/lib/fonctions-coupees.ts.
+  beforeLoad: redirigerSiRhCoupe,
   loader: async ({ context }) => {
     const [campaigns, dashboard, setup, gmail] = await Promise.all([
       listCampaigns(),
