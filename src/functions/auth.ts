@@ -1,4 +1,5 @@
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
+import { GMAIL_ACTIF } from "@/lib/fonctions-coupees";
 import { getRequest } from "@tanstack/react-start/server";
 import { and, asc, count, eq, ne } from "drizzle-orm";
 import { z } from "zod";
@@ -59,7 +60,7 @@ async function countUsers() {
 
 // Contexte de toutes les pages : personne connectée, nom de l'organisation, politique 2FA.
 export const getAppContext = createServerFn({ method: "GET" }).handler(async () => {
-  ensureGmailScheduler();
+  if (GMAIL_ACTIF) ensureGmailScheduler();
   const [current, s] = await Promise.all([
     getSessionUser(getRequest().headers),
     getStoredSettings(),

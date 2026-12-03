@@ -1,3 +1,4 @@
+import { GMAIL_ACTIF } from "../lib/fonctions-coupees";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
@@ -265,7 +266,7 @@ async function collectMailbox(
 // Import automatique selon la fréquence choisie dans les Paramètres. Démarré une seule fois
 // par processus ; vérifie chaque minute si un import est dû.
 export function ensureGmailScheduler() {
-  if (globalForGmail.__oreegamiGmailTimer) return;
+  if (!GMAIL_ACTIF || globalForGmail.__oreegamiGmailTimer) return;
   globalForGmail.__oreegamiGmailTimer = setInterval(() => {
     void (async () => {
       try {

@@ -1,6 +1,7 @@
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { authClient } from "@/lib/auth-client";
+import { ESPACE_RH_ACTIF } from "@/lib/fonctions-coupees";
 import { candidateStatusLabels } from "@/lib/candidate-types";
 import { stageLabels, type CandidateStage } from "@/lib/pipeline";
 import { roleLabels } from "@/lib/user-schema";
@@ -21,7 +22,9 @@ const nav = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, orgName } = useRouteContext({ from: "__root__" });
   const router = useRouter();
-  const links = nav.filter((n) => !n.adminOnly || user?.role === "admin");
+  const links = nav.filter(
+    (n) => (!n.adminOnly || user?.role === "admin") && (ESPACE_RH_ACTIF || n.to !== "/rh"),
+  );
 
   async function signOut() {
     await authClient.signOut();

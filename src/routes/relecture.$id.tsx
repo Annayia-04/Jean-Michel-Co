@@ -1,4 +1,5 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
+import { redirigerSiRhCoupe } from "@/lib/fonctions-coupees";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AppShell, StatusBadge } from "@/components/AppShell";
@@ -7,6 +8,8 @@ import { RESTORABLE_KINDS, applyManualTerms, maskKey, restoreMasking } from "@/l
 import { candidateCode, maskedKindLabels, type MaskedItem } from "@/lib/candidate-types";
 
 export const Route = createFileRoute("/relecture/$id")({
+  // Espace RH masqué (lot L4, B9) : voir src/lib/fonctions-coupees.ts.
+  beforeLoad: redirigerSiRhCoupe,
   loader: async ({ params }) => {
     const candidate = await getCandidateForReview({ data: params.id });
     if (!candidate) throw notFound();
