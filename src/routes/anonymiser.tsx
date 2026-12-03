@@ -42,7 +42,7 @@ export const Route = createFileRoute("/anonymiser")({
       {
         name: "description",
         content:
-          "Déposez un contrat, un devis ou des CV : les noms sont masqués avant toute lecture, sur cet ordinateur.",
+          "Déposez un contrat, un devis ou un CV : il est pseudonymisé sur cet ordinateur (noms remplacés par des étiquettes) avant toute lecture par une IA.",
       },
     ],
   }),

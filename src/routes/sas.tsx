@@ -568,7 +568,7 @@ function SasPage() {
       pastille={documents.length}
     >
       <p className="jm-bord__head">
-        Anonymiser <span>· {STEPS[Math.max(0, stepIndex)]?.label}</span>
+        Pseudonymiser <span>· {STEPS[Math.max(0, stepIndex)]?.label}</span>
       </p>
 
       {step === "depot" && (

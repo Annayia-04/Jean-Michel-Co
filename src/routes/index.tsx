@@ -17,7 +17,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Posez une question sur un document, ou déposez-le : vos noms sont masqués avant toute lecture.",
+          "Posez une question sur un document, ou déposez-le : il est pseudonymisé sur cet ordinateur avant toute lecture par une IA.",
       },
     ],
   }),

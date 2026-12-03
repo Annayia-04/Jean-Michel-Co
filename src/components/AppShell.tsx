@@ -11,7 +11,7 @@ import { roleLabels } from "@/lib/user-schema";
 const nav = [
   { to: "/", label: "Accueil", icone: "⌂", adminOnly: false },
   { to: "/assistant", label: "Assistant", icone: "✦", adminOnly: false },
-  { to: "/anonymiser", label: "Anonymiser", icone: "◐", adminOnly: false },
+  { to: "/anonymiser", label: "Pseudonymiser", icone: "◐", adminOnly: false },
   { to: "/rh", label: "RH", icone: "◇", adminOnly: false },
   { to: "/contrats", label: "Contrats", icone: "▤", adminOnly: false },
   { to: "/devis", label: "Devis", icone: "▦", adminOnly: false },

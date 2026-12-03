@@ -100,7 +100,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       // Même titre d'onglet sur toutes les pages (demande du client).
       { title: "Hackathon Oreegami" },
-      { name: "description", content: "Logiciel de recrutement pour PME : CV anonymisés, scoring par critères, entretiens structurés." },
+      { name: "description", content: "Jean-Michel : vos documents pseudonymisés sur le poste, relus par vous, avant toute lecture par une IA." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

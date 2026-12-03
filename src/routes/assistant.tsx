@@ -56,7 +56,7 @@ export const Route = createFileRoute("/assistant")({
       {
         name: "description",
         content:
-          "Confiez une tâche à Jean Michel : vos noms sont masqués avant tout envoi, et rien n'est fait sans votre accord.",
+          "Confiez une tâche à Jean Michel : vos documents sont pseudonymisés (noms remplacés par des étiquettes) avant tout envoi, et rien n'est fait sans votre accord.",
       },
     ],
   }),
@@ -636,7 +636,7 @@ function Assistant() {
                   <h1>Que puis-je faire pour vous ?</h1>
                   <p>
                     Je lis vos documents relus, les pièces jointes reçues et les modèles de contrat.
-                    Vos noms sont masqués avant tout envoi, et rien n'est fait sans votre accord.
+                    Vos noms sont remplacés par des étiquettes avant tout envoi (pseudonymisation), et rien n'est fait sans votre accord.
                   </p>
                 </div>
               ) : null}
@@ -1115,7 +1115,7 @@ function Assistant() {
                 </div>
               </form>
               <p className="jmc-note">
-                Les noms sont masqués et vous relisez chaque demande avant l'envoi. Entrée pour
+                Les noms sont remplacés par des étiquettes et vous relisez chaque demande, avec sa destination, avant l'envoi. Entrée pour
                 envoyer, Maj + Entrée pour aller à la ligne.
               </p>
 

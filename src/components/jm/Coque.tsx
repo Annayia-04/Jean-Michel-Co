@@ -11,7 +11,7 @@ import { Visite } from "./Visite";
 const SECTIONS = [
   { to: "/", icone: "⌂", libelle: "Accueil" },
   { to: "/assistant", icone: "✦", libelle: "Assistant" },
-  { to: "/anonymiser", icone: "◐", libelle: "Anonymiser" },
+  { to: "/anonymiser", icone: "◐", libelle: "Pseudonymiser" },
   { to: "/contrats", icone: "▤", libelle: "Contrats" },
   { to: "/devis", icone: "▦", libelle: "Devis" },
   { to: "/creer", icone: "✎", libelle: "Créer" },
