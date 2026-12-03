@@ -456,7 +456,7 @@ function IaSection({ settings }: { settings: PublicSettings }) {
             [
               {
                 value: "ollama",
-                label: "Mistral en local (Ollama)",
+                label: "Mistral en local (Ollama), réglage par défaut",
                 help: "Le modèle tourne sur cet ordinateur : aucun texte ne quitte le poste. Plus lent, surtout sans carte graphique.",
               },
               {
@@ -493,8 +493,8 @@ function IaSection({ settings }: { settings: PublicSettings }) {
           </p>
           {(
             [
+              { value: "ollama", label: "Mistral en local (Ollama), réglage par défaut" },
               { value: "openai", label: "OpenAI (clé API ci-dessous)" },
-              { value: "ollama", label: "Mistral en local (Ollama)" },
             ] as const
           ).map((option) => (
             <label
