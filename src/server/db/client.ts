@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 import { seedDemo } from "./seed";
+import { verifierEnvironnement } from "../garde-environnement";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -13,9 +14,11 @@ const migrationFiles = import.meta.glob<string>("/drizzle/*.sql", {
 });
 
 async function connect(): Promise<Db> {
+  // Second filet : jamais de base distante dans l'application de bureau.
+  verifierEnvironnement();
   const url = process.env["DATABASE_URL"];
   if (url) {
-    // Production : PostgreSQL désigné par DATABASE_URL.
+    // Serveur de développement : PostgreSQL désigné par DATABASE_URL (refusé sur le poste).
     const { Pool } = await import("pg");
     const { drizzle } = await import("drizzle-orm/node-postgres");
     return drizzle(new Pool({ connectionString: url }), { schema }) as unknown as Db;

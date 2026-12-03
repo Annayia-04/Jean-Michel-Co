@@ -35,7 +35,6 @@ function loginCodeMessage(to: string, code: string) {
 // « localhost » et « 127.0.0.1 » désignent la même machine : la connexion doit marcher avec les deux
 // adresses (sinon refus « origine invalide », affiché comme un mauvais mot de passe).
 function localOrigins() {
-  if (process.env["VERCEL"] && !process.env["BETTER_AUTH_URL"]) return [];
   try {
     const url = new URL(process.env["BETTER_AUTH_URL"] ?? "http://localhost:8080");
     if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return [];
@@ -47,28 +46,12 @@ function localOrigins() {
   }
 }
 
-// Démo en ligne sur Vercel : adresses fournies par Vercel (site de production, déploiement, branche),
-// pour que la connexion marche sans régler BETTER_AUTH_URL à la main.
-function vercelOrigins() {
-  if (!process.env["VERCEL"]) return [];
-  return ["VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL", "VERCEL_BRANCH_URL"]
-    .map((key) => process.env[key])
-    .filter((host): host is string => Boolean(host))
-    .map((host) => `https://${host}`);
-}
-
-function baseUrl() {
-  if (process.env["BETTER_AUTH_URL"]) return process.env["BETTER_AUTH_URL"];
-  const production = process.env["VERCEL"] && process.env["VERCEL_PROJECT_PRODUCTION_URL"];
-  return production ? `https://${production}` : undefined;
-}
-
 async function createAuth() {
   const db = await getDb();
-  const url = baseUrl();
+  const url = process.env["BETTER_AUTH_URL"];
   return betterAuth({
     ...(url ? { baseURL: url } : {}),
-    trustedOrigins: [...localOrigins(), ...vercelOrigins()],
+    trustedOrigins: localOrigins(),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: { user, session, account, verification, twoFactor },

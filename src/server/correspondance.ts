@@ -9,9 +9,9 @@ import { correspondance } from "./db/schema";
 
 // Table de correspondance étiquettes -> vraies valeurs. Exigence du brief : jamais dans un dossier
 // lu par un agent IA. Sur le PC, elle est rangée dans le dossier des données, hors du projet (ou
-// TABLE_CORRESPONDANCE_PATH). En ligne (DATABASE_URL, par exemple la démo Vercel, dont le disque
-// est effacé à chaque redémarrage), elle est dans la table « correspondance » de PostgreSQL.
-// Dans les deux cas, chiffrée en AES-256-GCM avec la clé dérivée de BETTER_AUTH_SECRET.
+// TABLE_CORRESPONDANCE_PATH). Avec DATABASE_URL (serveur de développement seulement : refusé dans
+// l'application de bureau, voir garde-environnement.ts), elle est dans la table « correspondance »
+// de PostgreSQL. Dans les deux cas, chiffrée en AES-256-GCM avec la clé dérivée de BETTER_AUTH_SECRET.
 
 const ROW_ID = "principale";
 const inDatabase = () => Boolean(process.env["DATABASE_URL"]);

@@ -1,13 +1,11 @@
 import { cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 // Dossier des données locales : base embarquée (PGlite), boîte d'envoi de test, table de
 // correspondance, documents validés. Exigence du brief : rien de sensible dans le dossier du projet,
 // que lisent les agents IA de développement. Par défaut : %LOCALAPPDATA%\Hackathon-Oreegami (Windows)
 // ou ~/.local/share/Hackathon-Oreegami ; modifiable avec OREEGAMI_DATA_DIR (par exemple un disque chiffré).
-// Sur Vercel (démo en ligne), seul le dossier temporaire est accessible en écriture, et il est vidé à
-// chaque redémarrage : ce qui doit durer (base, table de correspondance) est alors dans PostgreSQL.
 
 const FOLDER = "Hackathon-Oreegami";
 const OLD_FOLDER = "Tamis-Signarama"; // nom des premières versions, déplacé automatiquement
@@ -24,9 +22,7 @@ function moveDir(from: string, to: string) {
 
 export function dataDir() {
   const custom = process.env["OREEGAMI_DATA_DIR"] ?? process.env["TAMIS_DATA_DIR"];
-  const base = process.env["VERCEL"]
-    ? tmpdir()
-    : (process.env["LOCALAPPDATA"] ?? join(homedir(), ".local", "share"));
+  const base = process.env["LOCALAPPDATA"] ?? join(homedir(), ".local", "share");
   const dir = custom ? resolve(custom) : join(base, FOLDER);
   assertOutsideProject(dir);
   const old = join(base, OLD_FOLDER);
