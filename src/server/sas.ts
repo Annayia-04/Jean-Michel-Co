@@ -19,7 +19,7 @@ import {
   type SasGroup,
   type SasPreview,
 } from "../lib/sas";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql, isNotNull } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { campaigns, criteria, sasAnswers, sasDocuments, user } from "./db/schema";
 import {
@@ -56,12 +56,26 @@ type Pending = {
 };
 
 const TTL_MS = 2 * 3_600_000;
+// Dépôts en mémoire bornés (directive § 5.7) : au-delà, les plus anciens sont oubliés (il suffit
+// de redéposer). Évite qu'une série de dépôts abandonnés remplisse la mémoire du poste.
+const MAX_DEPOTS = 40;
+const MAX_OCTETS_DEPOTS = 300 * 1024 * 1024;
 const g = globalThis as unknown as { __oreegamiSas?: Map<string, Pending> };
 const pending = (g.__oreegamiSas ??= new Map());
 
 function sweep() {
   const now = Date.now();
   for (const [id, p] of pending) if (now - p.createdAt > TTL_MS) pending.delete(id);
+}
+
+function faireDeLaPlace(octetsEntrants: number) {
+  const parAge = [...pending.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt);
+  let octets = parAge.reduce((n, [, p]) => n + p.bytes.length, 0);
+  while (parAge.length && (parAge.length >= MAX_DEPOTS || octets + octetsEntrants > MAX_OCTETS_DEPOTS)) {
+    const [id, p] = parAge.shift()!;
+    pending.delete(id);
+    octets -= p.bytes.length;
+  }
 }
 
 function get(id: string) {
@@ -176,6 +190,7 @@ export async function receiveDocument(fileName: string, bytes: Uint8Array) {
     duplicate: await findSameName(fileName),
   };
   sweep();
+  faireDeLaPlace(p.bytes.length);
   pending.set(id, p);
   // Aperçu sur une copie de la table : rien n'est enregistré avant la validation.
   return buildPreview(id, p, structuredClone(await loadTable()), { keep: [], manual: [] });
@@ -344,6 +359,48 @@ export async function moveStoredDocument(id: string, docType: DocType) {
 export async function trashStoredDocument(id: string) {
   const db = await getDb();
   await db.update(sasDocuments).set({ deletedAt: new Date() }).where(eq(sasDocuments.id, id));
+}
+
+// Corbeille (lot L9) : documents mis à la corbeille, restaurables. Le nom du fichier ne sert qu'à
+// l'affichage sur ce poste ; il ne part jamais vers l'IA.
+export async function listTrashedDocuments() {
+  const db = await getDb();
+  const rows = await db
+    .select({
+      id: sasDocuments.id,
+      fileName: sasDocuments.fileName,
+      docType: sasDocuments.docType,
+      deletedAt: sasDocuments.deletedAt,
+    })
+    .from(sasDocuments)
+    .where(isNotNull(sasDocuments.deletedAt))
+    .orderBy(desc(sasDocuments.deletedAt))
+    .limit(500);
+  return rows.map((r) => ({
+    ...r,
+    docType: isDocType(r.docType) ? r.docType : ("autre" as DocType),
+    deletedAt: r.deletedAt?.toISOString() ?? "",
+  }));
+}
+
+export async function restoreStoredDocument(id: string) {
+  const db = await getDb();
+  const rows = await db
+    .update(sasDocuments)
+    .set({ deletedAt: null })
+    .where(and(eq(sasDocuments.id, id), isNotNull(sasDocuments.deletedAt)))
+    .returning({ id: sasDocuments.id });
+  if (!rows.length) throw new Error("Document introuvable dans la corbeille.");
+}
+
+// Suppression définitive, seulement depuis la corbeille et à la demande de la personne.
+export async function deleteStoredDocumentForever(id: string) {
+  const db = await getDb();
+  const rows = await db
+    .delete(sasDocuments)
+    .where(and(eq(sasDocuments.id, id), isNotNull(sasDocuments.deletedAt)))
+    .returning({ id: sasDocuments.id });
+  if (!rows.length) throw new Error("Document introuvable dans la corbeille.");
 }
 
 // Nouveau document (avenant, contrat pour un autre salarié) : valeur actuelle de chaque étiquette

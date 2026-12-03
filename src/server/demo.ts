@@ -1,3 +1,5 @@
+import { verifierProfilFictif } from "./garde-environnement";
+import { exigerRh } from "../lib/fonctions-coupees";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -57,7 +59,9 @@ async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<
 }
 
 export async function runDemoReset(actorId: string) {
-  if (process.env["DATABASE_URL"]) throw new Error("Indisponible sur une base de production.");
+  verifierProfilFictif();
+  // Elle importe des CV dans l'espace RH, coupé dans cette version.
+  exigerRh();
   const dir = join(process.cwd(), "corpus-fictif");
   const manifest = await readManifest(dir);
 

@@ -21,6 +21,9 @@ import {
   storeDocument,
   storedForAi,
   trashStoredDocument,
+  listTrashedDocuments,
+  restoreStoredDocument,
+  deleteStoredDocumentForever,
   validateDocument,
 } from "@/server/sas";
 import { SortieBloquee } from "@/server/controle-sortie";
@@ -150,6 +153,26 @@ export const sasMoveStored = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string().uuid(), docType: choicesSchema.shape.docType.unwrap() }))
   .handler(async ({ data }) => {
     await moveStoredDocument(data.id, data.docType);
+    return { ok: true };
+  });
+
+export const sasListTrash = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(() => listTrashedDocuments());
+
+export const sasRestoreStored = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ data }) => {
+    await restoreStoredDocument(data.id);
+    return { ok: true };
+  });
+
+export const sasDeleteForever = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ data }) => {
+    await deleteStoredDocumentForever(data.id);
     return { ok: true };
   });
 

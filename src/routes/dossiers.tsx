@@ -30,6 +30,11 @@ function Dossiers() {
       <p className="jm-bord__head">
         Dossiers <span>· le type détecté décide, vous ne rangez pas</span>
       </p>
+      <p>
+        <Link to="/corbeille" className="jm-btn jm-btn--clair">
+          Corbeille
+        </Link>
+      </p>
 
       <ul className="jm-dossiers">
         {DOSSIERS.map((type) => {
