@@ -5,7 +5,7 @@
 //   - tesseract.js charge `tesseract-core*.wasm` et le modèle français depuis des chemins calculés.
 // Sans cette copie, le serveur de production démarre puis tombe en 500 à la première requête
 // (ENOENT sur `pglite.data`). Vérifié : sans ce script, `GET /` renvoie 500.
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 
@@ -45,6 +45,28 @@ for (const fichier of readdirSync(fra.langPath)) {
   if (fichier.startsWith("fra.")) copies.push([join(fra.langPath, fichier), join(runtime, fichier)]);
 }
 
+// --- dictée locale : onnxruntime (moteur de Whisper) ---
+// Le greffon natif est résolu par son propre paquet, pas par le bundle : sans cette copie,
+// `import("onnxruntime-node")` échoue dans `.output` et la dictée meurt à la première phrase.
+// Seule la cible Windows x64 est embarquée : l'installateur ne sert que ce poste, et les trois
+// autres plateformes pèsent 220 Mo de plus pour rien.
+// `require.resolve` rend `dist/index.js` : on remonte à la racine du paquet.
+const onnx = resolve(dirname(require.resolve("onnxruntime-node")), "..");
+// Le paquet entier est recopié sous `node_modules` : c'est là que Node le cherche depuis
+// `.output/server`, et transformers l'importe lui-même — on ne peut pas lui donner de chemin.
+const onnxCible = join(racine, ".output", "server", "node_modules", "onnxruntime-node");
+copyFileSync(join(onnx, "package.json"), (() => {
+  mkdirSync(onnxCible, { recursive: true });
+  return join(onnxCible, "package.json");
+})());
+cpSync(join(onnx, "dist"), join(onnxCible, "dist"), { recursive: true });
+const greffon = join(onnx, "bin", "napi-v6", "win32", "x64");
+if (existsSync(greffon)) {
+  cpSync(greffon, join(onnxCible, "bin", "napi-v6", "win32", "x64"), { recursive: true });
+} else {
+  console.warn(`greffon onnxruntime absent : ${greffon}`);
+}
+
 let octets = 0;
 for (const [source, cible] of copies) {
   if (!existsSync(source)) {
@@ -54,4 +76,4 @@ for (const [source, cible] of copies) {
   copyFileSync(source, cible);
   octets += 1;
 }
-console.log(`runtime copié : ${octets} fichiers (PGlite, OCR) dans .output/server/_libs`);
+console.log(`runtime copié : ${octets} fichiers (PGlite, OCR, dictée) dans .output/server/_libs`);

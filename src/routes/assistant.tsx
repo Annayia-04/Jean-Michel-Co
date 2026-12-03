@@ -26,6 +26,7 @@ import {
 } from "@/functions/assistant";
 import { sasForget, sasListStored, sasReceive, sasStore } from "@/functions/sas";
 import { dicterDemande } from "@/functions/instructions";
+import { enregistrementVersWav } from "@/lib/audio-wav";
 import { useRelecture } from "@/hooks/use-relecture";
 import { dictationUnavailableReason, useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import { reprendreFichiers } from "@/lib/fichiers-en-attente";
@@ -136,8 +137,12 @@ function Assistant() {
   async function transcrire(fichier: File) {
     setDictee("transcription");
     try {
+      // Le serveur ne sait pas décoder l'opus du micro : le navigateur le convertit d'abord en
+      // WAV 16 kHz, que Whisper lit directement.
+      const wav = await enregistrementVersWav(fichier);
       const envoi = new FormData();
-      envoi.append("audio", fichier);
+      envoi.append("audio", new File([wav], "dictee.wav", { type: "audio/wav" }));
+      envoi.append("moteur", "local");
       const { text } = await dicterDemande({ data: envoi });
       // On ajoute à la demande en cours plutôt que de l'écraser : on dicte souvent après avoir tapé.
       setTexte((actuel) => (actuel.trim() ? `${actuel.trim()} ${text}` : text));

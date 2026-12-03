@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { MAX_AUDIO_MB, proposeInstructionSchema } from "@/lib/instruction-schema";
+import { transcrireLocalement } from "@/server/dictee-locale";
 import { proposeChanges, transcribeAudio } from "@/server/instructions";
 import { requireUser } from "./auth";
 
@@ -38,7 +39,12 @@ export const dicterDemande = createServerFn({ method: "POST" })
     if (audio.size > MAX_AUDIO_MB * 1024 * 1024) {
       throw new Error(`Enregistrement trop lourd (${MAX_AUDIO_MB} Mo maximum).`);
     }
-    return { text: await transcribeAudio(audio) };
+    // Local d'abord : c'est ce que demande l'application de bureau, et l'audio ne sort pas du
+    // poste. Le repli sur OpenAI ne se fait que si le demandeur le précise — jamais en silence.
+    const moteur = String(data.get("moteur") ?? "local");
+    if (moteur === "openai") return { text: await transcribeAudio(audio), moteur };
+    const wav = new Uint8Array(await audio.arrayBuffer());
+    return { text: await transcrireLocalement(wav), moteur: "local" };
   });
 
 export const proposeInstructionChanges = createServerFn({ method: "POST" })
