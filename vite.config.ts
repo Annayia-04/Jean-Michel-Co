@@ -67,6 +67,13 @@ export default defineConfig({
     // Option transmise telle quelle à Nitro par la configuration Lovable, mais absente de son type.
     // @ts-expect-error traceDeps est bien pris en compte à la construction.
     traceDeps: ["tesseract.js*", "tesseract.js-core*", "@tesseract.js-data/fra*"],
+    routeRules: {
+      // Les fichiers d'actifs portent une empreinte dans leur nom : ils peuvent rester un an.
+      "/assets/**": { headers: { "cache-control": "public, max-age=31536000, immutable" } },
+      // Les pages, non. Sans cet en-tête, WebView2 gardait le HTML d'avant une mise à jour et
+      // l'écran continuait de montrer l'ancienne version — les liens ajoutés restaient absents.
+      "/**": { headers: { "cache-control": "no-store" } },
+    },
   },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
