@@ -2,3 +2,21 @@
 *.sh text eol=lf
 .githooks/* text eol=lf
 *.py text eol=lf
+
+# Code, styles, configuration et documentation : LF dans le dépôt ET dans la copie de travail,
+# même sous Windows (core.autocrlf=true). Prettier attend LF : sans cette règle, le lint local
+# signale des milliers d'erreurs « Delete ␍ » qui n'existent pas dans la CI (Linux).
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sql text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
