@@ -12,6 +12,7 @@ import {
   runAssistant,
   setFeedback,
 } from "@/server/assistant";
+import { getTask } from "@/server/assistant-tasks";
 import { requireUser } from "./auth";
 
 // Assistant intégré : trois temps, chacun déclenché par la personne.
@@ -123,3 +124,9 @@ export const assistantFeedback = createServerFn({ method: "POST" })
     await setFeedback(data.messageId, data.value, data.note, context.user.id);
     return { ok: true };
   });
+
+// Avancement d'une tâche longue (tri de CV) : relu toutes les deux secondes par la page.
+export const assistantTask = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(({ data, context }) => getTask(data.id, context.user.id));

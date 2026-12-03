@@ -154,14 +154,19 @@ export const mailSuggestions = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     sourceRef: text("source_ref").notNull(),
-    campaignId: text("campaign_id").references(() => campaigns.id, { onDelete: "set null", onUpdate: "cascade" }),
+    campaignId: text("campaign_id").references(() => campaigns.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
     fromAddress: text("from_address").notNull().default(""),
     subject: text("subject").notNull().default(""),
     receivedAt: timestamp("received_at", { withTimezone: true }),
     fileName: text("file_name").notNull(),
     fileData: bytea("file_data").notNull(),
     docType: text("doc_type").notNull().default("autre"),
-    status: text("status", { enum: ["proposee", "importee", "ignoree"] }).notNull().default("proposee"),
+    status: text("status", { enum: ["proposee", "importee", "ignoree"] })
+      .notNull()
+      .default("proposee"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("mail_suggestions_source_idx").on(t.sourceRef)],
@@ -315,9 +320,52 @@ export const assistantMessages = pgTable(
     feedbackNoteLabeled: text("feedback_note_labeled"),
     // Documents joints à une demande (déjà relus dans le Sas) : identifiants seulement.
     documentIds: jsonb("document_ids").$type<string[]>().notNull().default([]),
+    // Tâche longue lancée depuis ce message (tri de CV…) : son avancement s'affiche dessous.
+    taskId: uuid("task_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("assistant_messages_conversation_idx").on(t.conversationId, t.createdAt)],
+);
+
+// Tâches longues de l'assistant (tri de CV), menées en arrière-plan après validation du plan.
+// Tout y est étiqueté : axes, consigne et résultats ne contiennent jamais un vrai nom.
+export type TaskAxis = { id: string; label: string; description: string; weight: number };
+export type TaskResult = {
+  documentId: string;
+  candidat: string;
+  scores: Record<string, number>;
+  total: number;
+  forces: string[];
+  vigilances: string[];
+  synthese: string;
+  erreur: string | null;
+};
+
+export const assistantTasks = pgTable(
+  "assistant_tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").references(() => assistantConversations.id, {
+      onDelete: "cascade",
+    }),
+    kind: text("kind", { enum: ["tri_cv"] }).notNull(),
+    status: text("status", { enum: ["en_cours", "terminee", "echec"] })
+      .notNull()
+      .default("en_cours"),
+    documentIds: jsonb("document_ids").$type<string[]>().notNull(),
+    axes: jsonb("axes").$type<TaskAxis[]>().notNull(),
+    consigneLabeled: text("consigne_labeled").notNull().default(""),
+    done: integer("done").notNull().default(0),
+    results: jsonb("results").$type<TaskResult[]>().notNull().default([]),
+    syntheseLabeled: text("synthese_labeled"),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("assistant_tasks_user_idx").on(t.userId, t.createdAt)],
 );
 
 // Carnet : choses durables à retenir (préférences, habitudes), partagé par l'organisation.
