@@ -70,6 +70,9 @@ export const getAppContext = createServerFn({ method: "GET" }).handler(async () 
     // Sur un poste, la double authentification n'a pas d'objet : il n'y a qu'une session.
     require2fa: estPosteDeTravail() ? false : s.securite.require2fa,
     retentionMonths: s.securite.retentionMonths,
+    // Les deux IA (documents et assistant) tournent sur ce poste : seul cas où l'interface peut
+    // promettre que rien ne quitte l'ordinateur (lot L5 de l'audit, E6 ; point P1 ouvert).
+    iaLocale: s.ia.provider === "ollama" && s.ia.assistantProvider === "ollama",
   };
 });
 

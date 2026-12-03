@@ -15,6 +15,7 @@ import {
 import { confierFichier } from "@/lib/depot";
 import { DOC_TYPES, FOLDER_LABELS, SAS_ACCEPT, SAS_FORMATS_LABEL } from "@/lib/sas";
 import { campaignAxes, summarizeAxes } from "@/lib/scoring";
+import { promesseDepot } from "@/lib/sas";
 
 // Écran 3 de la maquette V2 : « Anonymiser ». C'est désormais le seul point d'entrée des
 // documents — il a absorbé `/import`, qui proposait le même geste pour les CV.
@@ -85,6 +86,7 @@ function traitementsEnregistres(): Record<string, TraitementId> {
 
 function Anonymiser() {
   const { documents, campaigns, pending } = Route.useLoaderData();
+  const { iaLocale } = Route.useRouteContext();
   const navigate = useNavigate();
   const router = useRouter();
 
@@ -436,9 +438,7 @@ function Anonymiser() {
             </svg>
           </span>
           <p className="jm-drop__titre">Déposez un PDF, un Word, un scan ou une photo</p>
-          <p className="jm-drop__sous">
-            Vos noms sont masqués, la lecture se fait ici. Rien ne part sur le réseau.
-          </p>
+          <p className="jm-drop__sous">{promesseDepot(iaLocale)}</p>
           <span className="jm-drop__bouton">Parcourir les fichiers</span>
           <p className="jm-drop__formats">
             {SAS_FORMATS_LABEL} · {MAX_FILE_MB} Mo max
