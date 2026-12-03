@@ -61,3 +61,66 @@ jobs:
       # tests/harness/test_ops_docs.py, déjà lancé par l'étape « Tests du harnais ».
       - name: AGENTS.md et CLAUDE.md présents
         run: test -f AGENTS.md && grep -q '@AGENTS.md' CLAUDE.md
+
+  # Lot L7 de l'audit du 2 décembre (E9) : l'application elle-même doit compiler, passer le lint,
+  # les tests sur le corpus fictif (sans base, sans IA, sans réseau) et se construire. Une PR qui
+  # casse le typage ou la construction ne passe plus au vert. Sans package.json (branche main,
+  # harnais seul), le job s'arrête sans rien vérifier.
+  application:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Même récupération que le job « donnees-reelles » (dépôt en SHA-256, voir plus haut).
+      - name: Récupérer le dépôt
+        env:
+          REPO: ${{ github.repository }}
+          REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
+          EXPECTED_SHA: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" clone --depth=1 --no-checkout "https://github.com/${REPO}.git" .
+          git -c http.extraheader="$auth" fetch --depth=1 origin "$REF"
+          got=$(git rev-parse FETCH_HEAD)
+          if [ "$got" != "$EXPECTED_SHA" ]; then
+            echo "::error::Commit obtenu pour $REF ($got) différent du commit attendu ($EXPECTED_SHA). La branche a bougé : relance le job."
+            exit 1
+          fi
+          git checkout -q --detach "$EXPECTED_SHA"
+      - name: Application présente ?
+        id: app
+        run: |
+          if [ -f package.json ]; then echo "presente=true" >> "$GITHUB_OUTPUT"; else echo "Pas d'application sur cette branche : rien à construire."; echo "presente=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Node.js
+        if: steps.app.outputs.presente == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installation (versions du package-lock.json)
+        if: steps.app.outputs.presente == 'true'
+        run: npm ci
+      - name: Typage
+        if: steps.app.outputs.presente == 'true'
+        run: npx tsc --noEmit
+      - name: Lint
+        if: steps.app.outputs.presente == 'true'
+        run: npm run lint
+      - name: Tests sur le corpus fictif
+        if: steps.app.outputs.presente == 'true'
+        run: |
+          npm run test:types
+          npm run test:pseudonymisation
+          if npm run | grep -q "test:controle-sortie"; then npm run test:controle-sortie; fi
+      - name: Construction
+        if: steps.app.outputs.presente == 'true'
+        run: npm run build
+      - name: Aucun code serveur ni secret dans les fichiers publics
+        if: steps.app.outputs.presente == 'true'
+        run: |
+          set -eu
+          # Clé d'API, module Node ou chemin du code serveur dans un fichier servi au navigateur.
+          if grep -rlE '\bsk-(proj-)?[A-Za-z0-9_]{32,}|"node:(fs|child_process)"|/src/server/' .output/public; then
+            echo "::error::Un fichier public contient une clé d'API ou du code serveur."
+            exit 1
+          fi
