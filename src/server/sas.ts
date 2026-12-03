@@ -28,6 +28,7 @@ import { loadTable, updateTable } from "./correspondance";
 import { dataDir } from "./data-dir";
 import { UnsupportedFormatError } from "./documents";
 import { readDocument } from "./ocr";
+import { controlerSortie, suspectWords } from "./controle-sortie";
 
 // Sas : le document d'origine n'est jamais écrit sur le disque. Son texte reste en mémoire le
 // temps de la relecture (2 heures au plus), puis il est oublié dès la validation. Seuls la table
@@ -65,51 +66,17 @@ export type ReviewChoices = {
   keep: string[];
   manual: { kind: Kind; value: string }[];
   docType?: DocType | undefined;
+  // Mots à vérifier confirmés « non confidentiels » pendant la relecture. Tant qu'un mot à vérifier
+  // n'est ni masqué ni confirmé, la validation est refusée (lot L1 de l'audit, E1).
+  dismissed?: string[] | undefined;
 };
 
 function options(p: Pending, choices: ReviewChoices): PseudonymizeOptions {
   return { fileName: p.fileName, metaAuthor: p.author, keep: choices.keep, manual: choices.manual };
 }
 
-// Mots qui ressemblent à un nom propre (majuscule) sans avoir été étiquetés : c'est là que se
-// cachent les oublis. La relecture les montre pour un contrôle d'un coup d'œil.
-const COMMON = new Set(
-  (
-    "article articles annexe page paraphes madame monsieur président présidente directeur directrice gérant gérante " +
-    "salarié salariée salariés employeur employeuse société client cliente assuré assureur courtier contrat avenant " +
-    "devis facture total montant date fait lu approuvé bon accord désignation qté conditions prime franchise " +
-    "lundi mardi mercredi jeudi vendredi samedi dimanche janvier février mars avril mai juin juillet août septembre " +
-    "octobre novembre décembre code convention urssaf idcc tva ht ttc rcs siret siren iban cdi cdd bts bac pack office " +
-    "excel word crm adv bat led pdf france français française europe euros entre et ci-après"
-  )
-    .split(" ")
-    .map(normalize),
-);
-
-export function suspectWords(labeled: string, keep: string[]) {
-  const kept = new Set(keep.map(normalize));
-  const lower = new Set((labeled.match(/\p{Ll}[\p{L}'’-]+/gu) ?? []).map(normalize));
-  const found = new Map<string, number>();
-  for (const m of labeled.matchAll(/(?<![\p{L}[_])\p{Lu}[\p{L}'’-]{2,}(?:[ \t]+\p{Lu}[\p{L}'’-]{2,})*/gu)) {
-    const word = m[0];
-    const at = m.index ?? 0;
-    const before = labeled.slice(Math.max(0, at - 3), at);
-    const lineStart = labeled.lastIndexOf("\n", at) + 1;
-    const lineEnd = labeled.indexOf("\n", at);
-    const line = labeled.slice(lineStart, lineEnd < 0 ? undefined : lineEnd).trim();
-    // Début de phrase, de ligne, de puce ou d'élément de liste : une majuscule normale.
-    if (/(^|[.!?:»"(|•–-]\s*|\n\s*)$/.test(before) && !word.includes(" ")) continue;
-    // Titres : « Article 9 - Confidentialité », ou longue ligne entièrement en majuscules (un nom
-    // d'entreprise en majuscules, plus court, reste signalé).
-    const isTitle = line === line.toUpperCase() && line.split(/\s+/).length >= 4;
-    if (/^(?:article|titre|chapitre|annexe)\s+\d+/i.test(line) || isTitle) continue;
-    const key = normalize(word);
-    if (kept.has(key) || COMMON.has(key) || lower.has(key)) continue;
-    if (key.split(" ").every((w) => COMMON.has(w) || lower.has(w))) continue;
-    found.set(word, (found.get(word) ?? 0) + 1);
-  }
-  return [...found.keys()].slice(0, 30);
-}
+// Mots à vérifier : calculés par le contrôle commun de sortie (controle-sortie.ts).
+export { suspectWords };
 
 function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoices): SasPreview {
   const res = pseudonymize(p.text, table, options(p, choices));
@@ -153,7 +120,7 @@ function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoic
     author: p.author,
     labeledText: res.text,
     groups,
-    suspects: suspectWords(res.text, choices.keep),
+    suspects: suspectWords(res.text, [...choices.keep, ...(choices.dismissed ?? [])]),
     leaks: res.leaks,
     ocr: p.ocr,
     truncated: p.truncated,
@@ -220,6 +187,11 @@ async function saveReviewed(id: string, choices: ReviewChoices, userId: string) 
     const result = buildPreview(id, p, table, choices);
     if (result.leaks.length) {
       throw new Error(`Données encore visibles : ${result.leaks.join(", ")}. Masquez-les avant de valider.`);
+    }
+    if (result.suspects.length) {
+      throw new Error(
+        `Mots à vérifier non traités : ${result.suspects.join(", ")}. Masquez-les, ou confirmez qu'ils ne sont pas confidentiels, avant de valider.`,
+      );
     }
     return result;
   });
@@ -424,12 +396,24 @@ export async function listAnswers(documentId: string) {
   }));
 }
 
-export async function askAi(labeledText: string, request: string, documentId?: string, userId?: string) {
-  const table = await loadTable();
-  const leaks = findLeaks(labeledText, table);
-  if (leaks.length) {
-    throw new Error(`Envoi bloqué : données visibles dans le texte (${leaks.join(", ")}). Revalidez le document.`);
-  }
+// Contrôle commun avant tout envoi (à l'IA ou copié pour Claude) : document et demande.
+// Le document a été relu (mots à vérifier traités à la validation) ; la demande, saisie librement,
+// est contrôlée ici, mots à vérifier compris, sauf ceux que la personne a confirmés.
+export async function controlerEnvoiSas(labeledText: string, request: string, motsVerifies: string[] = []) {
+  await controlerSortie([
+    { nom: "Le document", texte: labeledText },
+    { nom: "La demande", texte: request, verifierMots: true, motsAcceptes: motsVerifies },
+  ]);
+}
+
+export async function askAi(
+  labeledText: string,
+  request: string,
+  documentId?: string,
+  userId?: string,
+  motsVerifies: string[] = [],
+) {
+  await controlerEnvoiSas(labeledText, request, motsVerifies);
   // OpenAI (clé des Paramètres) ou modèle Mistral local, selon le réglage.
   const answer = await generateText({
     system: SYSTEM_PROMPT,
