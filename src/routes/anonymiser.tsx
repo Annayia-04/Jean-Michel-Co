@@ -13,6 +13,7 @@ import {
   isCvFile,
 } from "@/lib/candidate-types";
 import { confierFichier } from "@/lib/depot";
+import { ESPACE_RH_ACTIF } from "@/lib/fonctions-coupees";
 import { DOC_TYPES, FOLDER_LABELS, SAS_ACCEPT, SAS_FORMATS_LABEL } from "@/lib/sas";
 import { campaignAxes, summarizeAxes } from "@/lib/scoring";
 
@@ -188,7 +189,9 @@ function Anonymiser() {
     }
   }
 
-  const enCv = mode === "cv";
+  // Espace RH masqué (lot L4) : le dépôt de CV par campagne n'est pas proposé ; un CV passe
+  // par « Un document », comme les autres.
+  const enCv = ESPACE_RH_ACTIF && mode === "cv";
 
   return (
     <Coque
@@ -236,6 +239,7 @@ function Anonymiser() {
         Espace de travail <span>· glissez un fichier n'importe où</span>
       </p>
 
+      {ESPACE_RH_ACTIF && (
       <div className="jm-seg" role="tablist" aria-label="Ce que vous déposez">
         <button
           type="button"
@@ -258,6 +262,7 @@ function Anonymiser() {
           Des CV <span className="jm-seg__compte">{aRelire.length}</span>
         </button>
       </div>
+      )}
 
       {enCv ? (
         <section className="jm-cv" aria-labelledby="cv-titre">
@@ -452,7 +457,7 @@ function Anonymiser() {
         </p>
       ) : null}
 
-      {!enCv && aRelire.length > 0 ? (
+      {ESPACE_RH_ACTIF && !enCv && aRelire.length > 0 ? (
         <p className="jm-cv__aide">
           {aRelire.length} CV attendent une relecture.{" "}
           <button type="button" className="jm-lien" onClick={() => setMode("cv")}>

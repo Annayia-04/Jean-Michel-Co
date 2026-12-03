@@ -1,4 +1,5 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
+import { redirigerSiRhCoupe } from "@/lib/fonctions-coupees";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AppShell, FlagChip, ScoreBadge, StageBadge } from "@/components/AppShell";
@@ -36,6 +37,8 @@ import {
 } from "@/functions/campaigns";
 
 export const Route = createFileRoute("/campagnes/$id")({
+  // Espace RH masqué (lot L4, B9) : voir src/lib/fonctions-coupees.ts.
+  beforeLoad: redirigerSiRhCoupe,
   loader: async ({ params }) => {
     const [campaign, candidates, gmail] = await Promise.all([
       getCampaign({ data: params.id }),

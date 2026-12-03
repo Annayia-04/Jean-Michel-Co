@@ -1,4 +1,5 @@
 import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
+import { redirigerSiRhCoupe } from "@/lib/fonctions-coupees";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { useState } from "react";
@@ -22,6 +23,8 @@ import {
 import { campaignAxes, scoreBreakdown } from "@/lib/scoring";
 
 export const Route = createFileRoute("/candidats/$id")({
+  // Espace RH masqué (lot L4, B9) : voir src/lib/fonctions-coupees.ts.
+  beforeLoad: redirigerSiRhCoupe,
   loader: async ({ params }) => {
     const candidate = await getCandidate({ data: params.id });
     if (!candidate) throw notFound();

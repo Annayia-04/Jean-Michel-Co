@@ -33,6 +33,7 @@ import {
 import { BLANK, docxBlob, fillDocument, placeholdersOf, remainingMarkers } from "@/lib/word-export";
 import { MAX_FILE_MB } from "@/lib/candidate-types";
 import { prendreFichier } from "@/lib/depot";
+import { ESPACE_RH_ACTIF, GMAIL_ACTIF } from "@/lib/fonctions-coupees";
 import type { Kind } from "@/lib/pseudonymize";
 import {
   DOC_TYPES,
@@ -340,7 +341,8 @@ function SasPage() {
 
   // Arrivée à l'étape de demande avec un CV : première campagne en cours proposée.
   useEffect(() => {
-    if (step === "demande" && docType === "cv" && !campaignId && campaigns[0]) void applyCampaign(campaigns[0].id);
+    if (ESPACE_RH_ACTIF && step === "demande" && docType === "cv" && !campaignId && campaigns[0])
+      void applyCampaign(campaigns[0].id);
   }, [step, docType, campaignId, campaigns]);
 
   // Toute modification de la demande invalide l'envoi préparé : il faudra le confirmer à nouveau.
@@ -635,7 +637,7 @@ function SasPage() {
         </section>
       )}
 
-      {step === "depot" && (
+      {GMAIL_ACTIF && step === "depot" && (
         <section aria-labelledby="mail-title" className="jm-fiche">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 id="mail-title" className="jm-fiche__titre">
@@ -799,7 +801,7 @@ function SasPage() {
               <option key={p.id} value={p.id}>{p.label}</option>
             ))}
           </select>
-          {docType === "cv" && (
+          {ESPACE_RH_ACTIF && docType === "cv" && (
             <div className="mt-4 rounded-md border border-border p-3">
               <label className="block text-sm font-medium" htmlFor="campaign">Campagne de recrutement</label>
               {campaigns.length === 0 ? (
