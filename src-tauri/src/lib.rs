@@ -166,6 +166,14 @@ pub fn run() {
             std::fs::create_dir_all(&donnees)?;
             let configuration = app.path().app_config_dir()?;
             let secret = secret_de_session(&configuration)?;
+            // Jeton du poste, tiré au hasard à chaque lancement et jamais écrit sur le disque :
+            // le serveur refuse toute requête qui ne porte pas le cookie correspondant
+            // (src/server/garde-poste.ts). Seule la fenêtre de l'application le reçoit.
+            let jeton = format!(
+                "{}{}",
+                uuid::Uuid::new_v4().simple(),
+                uuid::Uuid::new_v4().simple()
+            );
 
             // Un fichier absent veut dire « build incomplet » : mieux vaut le dire que d'afficher
             // une fenêtre blanche.
@@ -196,6 +204,7 @@ pub fn run() {
                 .env("PORT", port.to_string())
                 .env("BETTER_AUTH_URL", format!("http://127.0.0.1:{port}"))
                 .env("BETTER_AUTH_SECRET", secret)
+                .env("JM_JETON_POSTE", &jeton)
                 .env("OREEGAMI_DATA_DIR", &donnees)
                 .current_dir(&racine)
                 .spawn()
@@ -207,7 +216,9 @@ pub fn run() {
                 return Err("Le serveur local n'a pas répondu dans les 30 secondes.".into());
             }
 
-            let url: tauri::Url = format!("http://127.0.0.1:{port}").parse()?;
+            // Première page : l'entrée du poste pose le cookie du jeton puis redirige vers « / ».
+            let url: tauri::Url =
+                format!("http://127.0.0.1:{port}/__jm/entree?jeton={jeton}").parse()?;
             WebviewWindowBuilder::new(app, "principale", WebviewUrl::External(url))
                 .title("Jean Michel")
                 .inner_size(1440.0, 900.0)
