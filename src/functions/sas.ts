@@ -27,7 +27,8 @@ import {
   validateDocument,
 } from "@/server/sas";
 import { SortieBloquee } from "@/server/controle-sortie";
-import { personneEtSession, requireUser } from "./auth";
+import { personneEtSession } from "@/server/auth";
+import { requireUser } from "./auth";
 import { docxBlob } from "@/lib/word-export";
 
 const choicesSchema = z.object({

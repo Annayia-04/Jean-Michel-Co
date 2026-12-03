@@ -13,7 +13,8 @@ import {
   setFeedback,
 } from "@/server/assistant";
 import { getTask } from "@/server/assistant-tasks";
-import { personneEtSession, requireUser } from "./auth";
+import { personneEtSession } from "@/server/auth";
+import { requireUser } from "./auth";
 
 // Assistant intégré : trois temps, chacun déclenché par la personne.
 // 1. préparer : la demande est pseudonymisée et renvoyée pour être relue ;

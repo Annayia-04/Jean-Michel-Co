@@ -277,3 +277,18 @@ export async function setUserPassword(userId: string, password: string) {
   await ctx.internalAdapter.updatePassword(userId, await ctx.password.hash(password));
   await ctx.internalAdapter.deleteUserSessions(userId);
 }
+
+// Pour les envois vers une IA : la personne autorisée ET l'identifiant de sa session, auquel
+// l'approbation est liée (directive § 5.2). À appeler dans le gestionnaire d'une fonction serveur
+// (après le middleware requireUser) ; l'identifiant reste sur le serveur.
+export async function personneEtSession() {
+  const { getRequest } = await import("@tanstack/react-start/server");
+  const lu = await lireSession(getRequest().headers);
+  if (!lu) throw new Error("Session expirée : reconnectez-vous.");
+  if (await mustConfigureTwoFactor(lu.user)) {
+    throw new Error(
+      "La double authentification est obligatoire : configurez-la depuis « Mon compte ».",
+    );
+  }
+  return { userId: lu.user.id, sessionId: lu.sessionId };
+}

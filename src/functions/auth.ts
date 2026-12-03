@@ -7,7 +7,6 @@ import { createUserSchema, newUserSchema, setPasswordSchema, userRoles } from "@
 import {
   createCredentialUser,
   getSessionUser,
-  lireSession,
   mustConfigureTwoFactor,
   resetTwoFactor,
   setUserPassword,
@@ -35,19 +34,6 @@ async function authorizedUser() {
     );
   }
   return current;
-}
-
-// Pour les envois vers une IA : la personne autorisée ET l'identifiant de sa session, auquel
-// l'approbation est liée. L'identifiant reste sur le serveur.
-export async function personneEtSession() {
-  const lu = await lireSession(getRequest().headers);
-  if (!lu) throw new Error("Session expirée : reconnectez-vous.");
-  if (await mustConfigureTwoFactor(lu.user)) {
-    throw new Error(
-      "La double authentification est obligatoire : configurez-la depuis « Mon compte ».",
-    );
-  }
-  return { userId: lu.user.id, sessionId: lu.sessionId };
 }
 
 // Fonctions de « Mon compte » : permises même avant de configurer la double authentification.
