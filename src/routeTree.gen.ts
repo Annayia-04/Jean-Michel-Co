@@ -39,6 +39,7 @@ import { Route as ApiExportHistoriqueRouteImport } from './routes/api/export/his
 import { Route as ApiIaModeleRouteImport } from './routes/api/ia/modele'
 import { Route as ApiSasDocumentIdRouteImport } from './routes/api/sas-document/$id'
 import { Route as ApiExportCampagneIdRouteImport } from './routes/api/export/campagne.$id'
+import { Route as ApiSasDocumentOuvrirIdRouteImport } from './routes/api/sas-document/ouvrir.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -190,6 +191,11 @@ const ApiExportCampagneIdRoute = ApiExportCampagneIdRouteImport.update({
   path: '/api/export/campagne/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSasDocumentOuvrirIdRoute = ApiSasDocumentOuvrirIdRouteImport.update({
+  id: '/api/sas-document/ouvrir/$id',
+  path: '/api/sas-document/ouvrir/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -222,6 +228,7 @@ export interface FileRoutesByFullPath {
   '/api/ia/modele': typeof ApiIaModeleRoute
   '/api/sas-document/$id': typeof ApiSasDocumentIdRoute
   '/api/export/campagne/$id': typeof ApiExportCampagneIdRoute
+  '/api/sas-document/ouvrir/$id': typeof ApiSasDocumentOuvrirIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -254,6 +261,7 @@ export interface FileRoutesByTo {
   '/api/ia/modele': typeof ApiIaModeleRoute
   '/api/sas-document/$id': typeof ApiSasDocumentIdRoute
   '/api/export/campagne/$id': typeof ApiExportCampagneIdRoute
+  '/api/sas-document/ouvrir/$id': typeof ApiSasDocumentOuvrirIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -287,6 +295,7 @@ export interface FileRoutesById {
   '/api/ia/modele': typeof ApiIaModeleRoute
   '/api/sas-document/$id': typeof ApiSasDocumentIdRoute
   '/api/export/campagne/$id': typeof ApiExportCampagneIdRoute
+  '/api/sas-document/ouvrir/$id': typeof ApiSasDocumentOuvrirIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -321,6 +330,7 @@ export interface FileRouteTypes {
     | '/api/ia/modele'
     | '/api/sas-document/$id'
     | '/api/export/campagne/$id'
+    | '/api/sas-document/ouvrir/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -353,6 +363,7 @@ export interface FileRouteTypes {
     | '/api/ia/modele'
     | '/api/sas-document/$id'
     | '/api/export/campagne/$id'
+    | '/api/sas-document/ouvrir/$id'
   id:
     | '__root__'
     | '/'
@@ -385,6 +396,7 @@ export interface FileRouteTypes {
     | '/api/ia/modele'
     | '/api/sas-document/$id'
     | '/api/export/campagne/$id'
+    | '/api/sas-document/ouvrir/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -418,6 +430,7 @@ export interface RootRouteChildren {
   ApiIaModeleRoute: typeof ApiIaModeleRoute
   ApiSasDocumentIdRoute: typeof ApiSasDocumentIdRoute
   ApiExportCampagneIdRoute: typeof ApiExportCampagneIdRoute
+  ApiSasDocumentOuvrirIdRoute: typeof ApiSasDocumentOuvrirIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -632,6 +645,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiExportCampagneIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/sas-document/ouvrir/$id': {
+      id: '/api/sas-document/ouvrir/$id'
+      path: '/api/sas-document/ouvrir/$id'
+      fullPath: '/api/sas-document/ouvrir/$id'
+      preLoaderRoute: typeof ApiSasDocumentOuvrirIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -666,6 +686,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiIaModeleRoute: ApiIaModeleRoute,
   ApiSasDocumentIdRoute: ApiSasDocumentIdRoute,
   ApiExportCampagneIdRoute: ApiExportCampagneIdRoute,
+  ApiSasDocumentOuvrirIdRoute: ApiSasDocumentOuvrirIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

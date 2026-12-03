@@ -55,13 +55,13 @@ function DocumentPage() {
       </p>
 
       <div className="jm-document__actions">
-        <a
-          href={`/api/sas-document/${piece.id}`}
-          className="jm-btn"
-          target="_blank"
-          rel="noreferrer"
-        >
+        {/* Pas de `target="_blank"` : WebView2 refuse d'ouvrir une seconde fenêtre, et le clic
+            restait sans effet. Cette route écrit une copie de travail et la confie à Windows. */}
+        <a href={`/api/sas-document/ouvrir/${piece.id}`} className="jm-btn">
           Ouvrir le fichier d'origine
+        </a>
+        <a href={`/api/sas-document/${piece.id}`} download className="jm-btn jm-btn--discret">
+          Télécharger
         </a>
         <Link to="/dossiers" className="jm-btn jm-btn--discret">
           Tous les documents
