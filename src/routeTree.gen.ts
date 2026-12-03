@@ -31,6 +31,7 @@ import { Route as CampagnesIdRouteImport } from './routes/campagnes.$id'
 import { Route as CandidatsIdRouteImport } from './routes/candidats.$id'
 import { Route as ContratsModeleRouteImport } from './routes/contrats_.modele'
 import { Route as ContratsNouveauRouteImport } from './routes/contrats_.nouveau'
+import { Route as DocumentIdRouteImport } from './routes/document.$id'
 import { Route as RelectureIdRouteImport } from './routes/relecture.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCvIdRouteImport } from './routes/api/cv/$id'
@@ -149,6 +150,11 @@ const ContratsNouveauRoute = ContratsNouveauRouteImport.update({
   path: '/contrats/nouveau',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DocumentIdRoute = DocumentIdRouteImport.update({
+  id: '/document/$id',
+  path: '/document/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RelectureIdRoute = RelectureIdRouteImport.update({
   id: '/relecture/$id',
   path: '/relecture/$id',
@@ -208,6 +214,7 @@ export interface FileRoutesByFullPath {
   '/candidats/$id': typeof CandidatsIdRoute
   '/contrats/modele': typeof ContratsModeleRoute
   '/contrats/nouveau': typeof ContratsNouveauRoute
+  '/document/$id': typeof DocumentIdRoute
   '/relecture/$id': typeof RelectureIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cv/$id': typeof ApiCvIdRoute
@@ -239,6 +246,7 @@ export interface FileRoutesByTo {
   '/candidats/$id': typeof CandidatsIdRoute
   '/contrats/modele': typeof ContratsModeleRoute
   '/contrats/nouveau': typeof ContratsNouveauRoute
+  '/document/$id': typeof DocumentIdRoute
   '/relecture/$id': typeof RelectureIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cv/$id': typeof ApiCvIdRoute
@@ -271,6 +279,7 @@ export interface FileRoutesById {
   '/candidats/$id': typeof CandidatsIdRoute
   '/contrats_/modele': typeof ContratsModeleRoute
   '/contrats_/nouveau': typeof ContratsNouveauRoute
+  '/document/$id': typeof DocumentIdRoute
   '/relecture/$id': typeof RelectureIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cv/$id': typeof ApiCvIdRoute
@@ -304,6 +313,7 @@ export interface FileRouteTypes {
     | '/candidats/$id'
     | '/contrats/modele'
     | '/contrats/nouveau'
+    | '/document/$id'
     | '/relecture/$id'
     | '/api/auth/$'
     | '/api/cv/$id'
@@ -335,6 +345,7 @@ export interface FileRouteTypes {
     | '/candidats/$id'
     | '/contrats/modele'
     | '/contrats/nouveau'
+    | '/document/$id'
     | '/relecture/$id'
     | '/api/auth/$'
     | '/api/cv/$id'
@@ -366,6 +377,7 @@ export interface FileRouteTypes {
     | '/candidats/$id'
     | '/contrats_/modele'
     | '/contrats_/nouveau'
+    | '/document/$id'
     | '/relecture/$id'
     | '/api/auth/$'
     | '/api/cv/$id'
@@ -398,6 +410,7 @@ export interface RootRouteChildren {
   CandidatsIdRoute: typeof CandidatsIdRoute
   ContratsModeleRoute: typeof ContratsModeleRoute
   ContratsNouveauRoute: typeof ContratsNouveauRoute
+  DocumentIdRoute: typeof DocumentIdRoute
   RelectureIdRoute: typeof RelectureIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCvIdRoute: typeof ApiCvIdRoute
@@ -563,6 +576,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ContratsNouveauRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/document/$id': {
+      id: '/document/$id'
+      path: '/document/$id'
+      fullPath: '/document/$id'
+      preLoaderRoute: typeof DocumentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/relecture/$id': {
       id: '/relecture/$id'
       path: '/relecture/$id'
@@ -638,6 +658,7 @@ const rootRouteChildren: RootRouteChildren = {
   CandidatsIdRoute: CandidatsIdRoute,
   ContratsModeleRoute: ContratsModeleRoute,
   ContratsNouveauRoute: ContratsNouveauRoute,
+  DocumentIdRoute: DocumentIdRoute,
   RelectureIdRoute: RelectureIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCvIdRoute: ApiCvIdRoute,

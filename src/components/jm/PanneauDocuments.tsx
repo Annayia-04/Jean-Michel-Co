@@ -63,13 +63,22 @@ export function PanneauDocuments({
             <ul className="jm-liste">
               {documents.map((document, index) => (
                 <li key={document.id}>
-                  <span className="jm-liste__no" aria-hidden="true">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <span className="jm-liste__nom">{document.fileName}</span>
-                  <span className="jm-liste__dossier">
-                    {FOLDER_LABELS[document.docType] ?? DOC_TYPES.autre}
-                  </span>
+                  {/* La ligne entière ouvre le document : sans cela, la liste se contentait de
+                      nommer des fichiers qu'on ne pouvait pas relire. */}
+                  <Link
+                    to="/document/$id"
+                    params={{ id: document.id }}
+                    className="jm-liste__lien"
+                  >
+                    <span className="jm-liste__no" aria-hidden="true">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <span className="jm-liste__nom">{document.fileName}</span>
+                    <span className="jm-liste__dossier">
+                      {FOLDER_LABELS[document.docType] ?? DOC_TYPES.autre}
+                    </span>
+                    <span className="jm-sr">Ouvrir le document</span>
+                  </Link>
                 </li>
               ))}
             </ul>

@@ -312,6 +312,47 @@ export async function storedForAi(id: string) {
   return { ...row, docType: isDocType(row.docType) ? row.docType : ("autre" as DocType) };
 }
 
+/**
+ * Lecture d'un document rangé : son texte et sa fiche, pour l'ouvrir depuis la liste.
+ *
+ * Le texte enregistré au dépôt (pseudonymisé) suffit à relire. À défaut — documents déposés
+ * avant que ce texte ne soit conservé — on relit le fichier d'origine ; l'OCR peut alors prendre
+ * quelques secondes sur un scan.
+ */
+export async function storedForReading(id: string) {
+  const db = await getDb();
+  const [row] = await db
+    .select({
+      fileName: sasDocuments.fileName,
+      docType: sasDocuments.docType,
+      createdAt: sasDocuments.createdAt,
+      labeledText: sasDocuments.labeledText,
+      fileData: sasDocuments.fileData,
+    })
+    .from(sasDocuments)
+    .where(and(eq(sasDocuments.id, id), isNull(sasDocuments.deletedAt)));
+  if (!row) throw new Error("Document introuvable (ou dans la corbeille).");
+
+  let texte = row.labeledText?.trim() ?? "";
+  let origine = "enregistré au dépôt";
+  if (texte.length < 40 && row.fileData) {
+    const { readDocument } = await import("./ocr");
+    const lecture = await readDocument(new Uint8Array(row.fileData));
+    texte = lecture.text.trim();
+    origine = lecture.ocr ? "relu par reconnaissance de caractères" : "relu dans le fichier";
+  }
+
+  return {
+    id,
+    fileName: row.fileName,
+    docType: isDocType(row.docType) ? row.docType : ("autre" as DocType),
+    createdAt: row.createdAt.toISOString(),
+    texte,
+    origine,
+    octets: row.fileData?.length ?? 0,
+  };
+}
+
 // CV traité selon une campagne de l'espace RH : description du poste à partir de la campagne
 // (intitulé, critères actifs, axes de notation), pour construire la demande à l'IA.
 export async function campaignBrief(campaignId: string) {

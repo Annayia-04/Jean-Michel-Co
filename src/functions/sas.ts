@@ -11,6 +11,7 @@ import {
   labelValues,
   listAnswers,
   listStoredDocuments,
+  storedForReading,
   moveStoredDocument,
   previewDocument,
   receiveDocument,
@@ -83,6 +84,12 @@ export const sasStore = createServerFn({ method: "POST" })
 export const sasListStored = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(() => listStoredDocuments());
+
+// Lecture d'un document rangé, pour l'ouvrir depuis la liste de la colonne de droite.
+export const sasLireDocument = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(({ data }) => storedForReading(data.id));
 
 export const sasStoredForAi = createServerFn({ method: "POST" })
   .middleware([requireUser])
