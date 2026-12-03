@@ -32,6 +32,25 @@ const LOCAL_CONTEXT_TOKENS = 16_384;
 export const NO_OPENAI_KEY =
   "Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle, ou choisissez le modèle local.";
 
+// Destination réelle d'un envoi, telle qu'affichée avant confirmation et liée à l'approbation.
+export async function destinationIa(provider?: "openai" | "ollama") {
+  const config = await getAiConfig();
+  const p = provider ?? config.provider;
+  return p === "ollama"
+    ? {
+        provider: p,
+        cle: `ollama:${config.ollama.model}`,
+        libelle: `Modèle local ${config.ollama.model}, sur ce poste`,
+        horsDuPoste: false,
+      }
+    : {
+        provider: p,
+        cle: `openai:${config.openai.model}`,
+        libelle: `OpenAI ${config.openai.model}, hors de ce poste`,
+        horsDuPoste: true,
+      };
+}
+
 export async function generateText(options: GenerateOptions): Promise<string> {
   // Filet commun à tous les appels (Sas, assistant, analyse, consigne) : aucune valeur connue de
   // la table de correspondance ne part, ni dans le message, ni dans les consignes système.
