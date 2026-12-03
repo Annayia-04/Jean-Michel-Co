@@ -224,8 +224,8 @@ export function guessDocType(fileName: string, text: string): DocType {
 // Avec une IA externe, on ne promet plus que « rien ne part » (lot L5 de l'audit, E6).
 export function promesseDepot(iaLocale: boolean) {
   return iaLocale
-    ? "Vos noms sont masqués, la lecture se fait ici. Rien ne quitte cet ordinateur."
-    : "Vos noms sont masqués, la lecture se fait ici. Seul le texte étiqueté, validé par vous, part vers l'IA choisie dans les Réglages.";
+    ? "Vos documents sont pseudonymisés sur cet ordinateur et lus par l'IA installée ici : ils ne partent pas sur Internet."
+    : "Vos documents sont pseudonymisés sur cet ordinateur. Seul le texte étiqueté, que vous relisez et validez, part vers le service d'IA choisi dans les Réglages.";
 }
 
 export const PROMPTS = [
