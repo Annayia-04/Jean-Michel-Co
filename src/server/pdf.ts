@@ -25,7 +25,10 @@ export async function readPdf(bytes: Uint8Array) {
   // Copie : pdf.js peut détacher le tampon, qui est ensuite enregistré en base.
   const pdf = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0 });
   const lines: string[] = [];
+  // Texte de chaque page, pour repérer les pages scannées d'un PDF mixte (voir ocr.ts).
+  const pageTexts: string[] = [];
   for (let p = 1; p <= pdf.numPages; p++) {
+    const debutPage = lines.length;
     const page = await pdf.getPage(p);
     const content = await page.getTextContent();
     let line = "";
@@ -47,6 +50,7 @@ export async function readPdf(bytes: Uint8Array) {
       }
     }
     if (line) lines.push(line);
+    pageTexts.push(cleanText(lines.slice(debutPage).join("\n")));
     lines.push("");
   }
 
@@ -64,6 +68,7 @@ export async function readPdf(bytes: Uint8Array) {
     text: cleaned,
     author,
     pages,
+    pageTexts,
     readable: cleaned.replace(/\s/g, "").length >= 200,
   };
 }

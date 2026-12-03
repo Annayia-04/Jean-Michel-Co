@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readCv, type CvContent } from "./documents";
-import { cleanText, isPdf } from "./pdf";
+import { cleanText, isPdf, readPdf } from "./pdf";
 
 // Lecture des documents scannés et des photos par OCR, entièrement en local : moteur Tesseract
 // (WebAssembly) et modèle français installés dans node_modules, sans aucun téléchargement à
@@ -17,20 +17,27 @@ export function isImage(bytes: Uint8Array) {
   return png || jpg;
 }
 
-async function recognize(images: Uint8Array[]) {
+async function recognizePages(images: Uint8Array[]) {
   const { createWorker } = await import("tesseract.js");
   const worker = await createWorker("fra", 1, { ...cheminOcr(), cacheMethod: "none" });
   try {
     const pages: string[] = [];
     for (const image of images) {
       const { data } = await worker.recognize(Buffer.from(image));
-      pages.push(data.text);
+      pages.push(cleanText(data.text));
     }
-    return cleanText(pages.join("\n\n"));
+    return pages;
   } finally {
     await worker.terminate();
   }
 }
+
+async function recognize(images: Uint8Array[]) {
+  return cleanText((await recognizePages(images)).join("\n\n"));
+}
+
+// Une page « sans texte » : moins de 30 caractères visibles (numéro de page, en-tête seul).
+const PAGE_VIDE = 30;
 
 // En développement, le moteur et le modèle vivent dans node_modules. Dans le serveur compilé,
 // `import.meta.url` désigne `_libs/`, et `scripts/preparer-runtime.mjs` y a copié le moteur et
@@ -45,29 +52,46 @@ function cheminOcr(): { langPath: string; corePath: string; gzip: boolean } {
 }
 
 
-async function pdfPagesAsImages(bytes: Uint8Array) {
+// Rend en images les pages demandées (numéros à partir de 1).
+async function pdfPagesAsImages(bytes: Uint8Array, numeros: number[]) {
   const { getDocumentProxy, renderPageAsImage } = await import("unpdf");
   const pdf = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0 });
   const images: Uint8Array[] = [];
-  for (let p = 1; p <= Math.min(pdf.numPages, MAX_PAGES); p++) {
+  for (const p of numeros) {
     const png = await renderPageAsImage(pdf, p, { canvasImport: () => import("@napi-rs/canvas"), scale: 2 });
     images.push(new Uint8Array(png));
   }
-  return { images, truncated: pdf.numPages > MAX_PAGES };
+  return images;
 }
 
 export type ReadResult = CvContent & { ocr: boolean; truncated?: boolean };
 
-// Texte d'un document : extraction directe, puis OCR si le PDF n'a pas de texte (scan) ou si
-// c'est une photo (PNG, JPEG).
-export async function readDocument(bytes: Uint8Array): Promise<ReadResult> {
+// Texte d'un document : extraction directe, OCR des pages sans texte, ou OCR d'une photo.
+// PDF mixte (directive du 3 décembre, § 5.5) : chaque page sans texte est lue par OCR et remise à
+// sa place, au lieu d'ignorer les pages scannées dès que le reste du document a assez de texte.
+// Au-delà de MAX_PAGES pages à lire par OCR, le document est marqué incomplet (truncated).
+export async function readDocument(bytes: Uint8Array): Promise<ReadResult & { pagesOcr?: number }> {
   if (isImage(bytes)) {
     const text = await recognize([bytes]);
     return { text, author: "", readable: text.replace(/\s/g, "").length >= 50, ocr: true };
   }
-  const direct = await readCv(bytes);
-  if (direct.readable || !isPdf(bytes)) return { ...direct, ocr: false };
-  const { images, truncated } = await pdfPagesAsImages(bytes);
-  const text = await recognize(images);
-  return { text, author: direct.author, readable: text.replace(/\s/g, "").length >= 200, ocr: true, truncated };
+  if (!isPdf(bytes)) return { ...(await readCv(bytes)), ocr: false };
+  const pdf = await readPdf(bytes);
+  const vides = pdf.pageTexts.flatMap((t, i) => (t.replace(/\s/g, "").length < PAGE_VIDE ? [i] : []));
+  if (!vides.length) return { text: pdf.text, author: pdf.author, readable: pdf.readable, ocr: false };
+  const lues = vides.slice(0, MAX_PAGES);
+  const textes = await recognizePages(await pdfPagesAsImages(bytes, lues.map((i) => i + 1)));
+  const pages = [...pdf.pageTexts];
+  lues.forEach((i, k) => {
+    pages[i] = textes[k] ?? "";
+  });
+  const text = cleanText(pages.join("\n\n"));
+  return {
+    text,
+    author: pdf.author,
+    readable: text.replace(/\s/g, "").length >= 200,
+    ocr: true,
+    pagesOcr: lues.length,
+    truncated: vides.length > MAX_PAGES,
+  };
 }
