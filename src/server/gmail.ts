@@ -1,4 +1,4 @@
-import { GMAIL_ACTIF } from "../lib/fonctions-coupees";
+import { exigerGmail, GMAIL_ACTIF } from "../lib/fonctions-coupees";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
@@ -54,6 +54,7 @@ function userLabels(list: { path: string; flags: Set<string> }[]) {
 }
 
 export async function testGmailConnection() {
+  exigerGmail();
   const creds = await getGmailCredentials();
   let result: { ok: boolean; message: string; labels: string[] };
   if (!creds) {
@@ -91,6 +92,7 @@ export type MailboxLabels = {
 // Libellés de la boîte relevés à la demande (choix du libellé d'une campagne), sans le libellé
 // « Importé dans Hackathon Oreegami ». La liste enregistrée dans les Paramètres est tenue à jour au passage.
 export async function listMailboxLabels(): Promise<MailboxLabels> {
+  exigerGmail();
   const creds = await getGmailCredentials();
   if (!creds) return { configured: false, labels: [], warning: null };
   const keep = (labels: string[]) => labels.filter((l) => l !== creds.importedLabel);
@@ -118,6 +120,7 @@ const globalForGmail = globalThis as unknown as {
 };
 
 export async function syncGmail(actorId: string | null): Promise<GmailSyncSummary> {
+  exigerGmail();
   if (globalForGmail.__oreegamiGmailRunning) throw new Error("Un import Gmail est déjà en cours.");
   globalForGmail.__oreegamiGmailRunning = true;
   const counts = { imported: 0, skipped: 0, errors: 0 };

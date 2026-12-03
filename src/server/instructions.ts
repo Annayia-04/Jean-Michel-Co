@@ -1,3 +1,4 @@
+import { MESSAGE_TRANSCRIPTION_COUPEE, TRANSCRIPTION_EN_LIGNE_ACTIVE } from "../lib/fonctions-coupees";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import OpenAI, { NotFoundError, PermissionDeniedError, toFile } from "openai";
 import { z } from "zod";
@@ -132,6 +133,9 @@ const SILENCE_PHRASES = /amara\.org|sous-titr|merci d'avoir regardé|abonnez-vou
  * critères d'un poste — sinon « relis ce contrat » se retrouve transcrit avec des mots de CV.
  */
 export async function transcribeAudio(audio: File, campaignId?: string) {
+  // P2 : jamais d'audio vers un service en ligne dans le profil confidentiel, quel que soit
+  // l'appelant (consigne d'une campagne, dictée de l'assistant).
+  if (!TRANSCRIPTION_EN_LIGNE_ACTIVE) throw new Error(MESSAGE_TRANSCRIPTION_COUPEE);
   const bytes = new Uint8Array(await audio.arrayBuffer());
   const format = sniffAudio(bytes);
   if (!format) throw new Error("Format d'enregistrement non reconnu.");

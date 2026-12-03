@@ -1,3 +1,4 @@
+import { exigerRh } from "../lib/fonctions-coupees";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import {
   RESTORABLE_KINDS,
@@ -44,6 +45,7 @@ export async function analyzeCandidateById(
   // Éléments masqués à tort à transmettre en clair (liste complète) ; absent : rien ne change.
   restoreTerms?: string[],
 ) {
+  exigerRh();
   const db = await getDb();
   const [row] = await db.select().from(candidates).where(eq(candidates.id, id));
   if (!row) throw new Error("CV introuvable.");
@@ -132,6 +134,7 @@ export async function analyzeCandidateById(
 // analyzeCandidateById, le CV garde son statut et son analyse précédente tant que la nouvelle
 // n'a pas réussi : il reste dans le classement pendant l'opération, et après un échec.
 export async function reanalyzeCandidateById(id: string, actorId: string | null) {
+  exigerRh();
   const db = await getDb();
   const [row] = await db.select().from(candidates).where(eq(candidates.id, id));
   if (!row) throw new Error("CV introuvable.");

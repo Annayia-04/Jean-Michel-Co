@@ -1,3 +1,4 @@
+import { exigerGmail, GMAIL_ACTIF } from "../lib/fonctions-coupees";
 import { and, desc, eq } from "drizzle-orm";
 import { DOC_TYPES, type DocType } from "../lib/sas";
 import { getDb } from "./db/client";
@@ -12,6 +13,9 @@ import { receiveDocument } from "./sas";
 const isDocType = (t: string): t is DocType => t in DOC_TYPES;
 
 export async function listSuggestions() {
+  // Gmail coupé : les suggestions déjà en base (relèves d'avant la coupure) ne sont plus
+  // proposées, ni à l'écran ni à l'assistant (outil lister_mails).
+  if (!GMAIL_ACTIF) return [];
   const db = await getDb();
   const rows = await db
     .select({
@@ -54,6 +58,7 @@ async function mark(id: string, status: "importee" | "ignoree") {
 
 // Import validé : vers la campagne (CV) ou vers la relecture du Sas (autre document).
 export async function acceptSuggestion(id: string, userId: string) {
+  exigerGmail();
   const s = await pending(id);
   const bytes = new Uint8Array(s.fileData);
   if (s.campaignId) {

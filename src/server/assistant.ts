@@ -1,3 +1,9 @@
+import {
+  GMAIL_ACTIF,
+  MESSAGE_GMAIL_COUPE,
+  MESSAGE_TRI_COUPE,
+  TRI_CV_ACTIF,
+} from "../lib/fonctions-coupees";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -270,7 +276,7 @@ const stepSchema = z.object({
 });
 type Step = z.infer<typeof stepSchema>;
 
-const SYSTEM_PROMPT = `Tu es Jean Michel, l'assistant documentaire de Signarama Montpellier (signalétique d'entreprise).
+const SYSTEM_PROMPT_COMPLET = `Tu es Jean Michel, l'assistant documentaire de Signarama Montpellier (signalétique d'entreprise).
 Tu réponds en français, simplement, en vouvoyant, sans tiret long.
 
 Confidentialité : les noms de personnes, d'entreprises, adresses et numéros sont remplacés par des étiquettes comme [PERSONNE_1], [PERSONNE_1_NOM] ou [ENTREPRISE_2]. Recopie ces étiquettes telles quelles, n'essaie jamais de deviner les vrais noms, n'en invente pas.
@@ -295,6 +301,16 @@ Sois bref et efficace : deux ou trois étapes suffisent le plus souvent. N'appel
 Documents joints : si la personne a joint des documents à sa demande, leur texte étiqueté figure déjà dans le message ; travaille directement dessus, sans les relire avec lire_document.
 
 Mémoire : le message peut contenir le carnet (choses à retenir, à respecter), des retours de la personne sur tes réponses précédentes (reproduis ce qui a été jugé utile, évite ce qui ne l'a pas été) et les derniers échanges de la conversation.`;
+
+// Outils coupés dans cette version (Gmail, tri de CV en lot) : retirés des consignes pour que le
+// modèle ne les propose pas ; s'il les appelle quand même, l'outil répond qu'ils sont coupés.
+const SYSTEM_PROMPT = SYSTEM_PROMPT_COMPLET.split("\n")
+  .filter(
+    (ligne) =>
+      !(!GMAIL_ACTIF && /^- (lister_mails|proposer_import_mail) :/.test(ligne)) &&
+      !(!TRI_CV_ACTIF && /^- proposer_tri_cv :/.test(ligne)),
+  )
+  .join("\n");
 
 type Observation = { outil: ToolName; pensee: string; resultat: string };
 
@@ -397,6 +413,7 @@ async function runTool(
       return `Type : ${DOC_TYPES[doc.docType]}\n--- texte étiqueté ---\n${text}`;
     }
     case "lister_mails": {
+      if (!GMAIL_ACTIF) return MESSAGE_GMAIL_COUPE;
       const mails = await listSuggestions();
       if (!mails.length) return "Aucune pièce jointe en attente.";
       // Ni expéditeur, ni objet, ni nom de fichier : rien de tout cela n'a été relu.
@@ -446,6 +463,7 @@ async function runTool(
       );
     }
     case "proposer_import_mail": {
+      if (!GMAIL_ACTIF) return MESSAGE_GMAIL_COUPE;
       const mails = await listSuggestions();
       const m = mails.find((x) => x.id === step.suggestion_id);
       if (!m) return "Pièce jointe introuvable : utilise lister_mails.";
@@ -469,6 +487,7 @@ async function runTool(
       return propose("note", { note }, `Retenir dans le carnet : « ${note} »`);
     }
     case "proposer_tri_cv": {
+      if (!TRI_CV_ACTIF) return MESSAGE_TRI_COUPE;
       let plan: CvSortPlan;
       try {
         plan = await checkCvSortPlan(step.document_ids.split(/[\s,;]+/), step.consigne);
