@@ -1,4 +1,7 @@
-import { MESSAGE_TRANSCRIPTION_COUPEE, TRANSCRIPTION_EN_LIGNE_ACTIVE } from "../lib/fonctions-coupees";
+import {
+  MESSAGE_TRANSCRIPTION_COUPEE,
+  TRANSCRIPTION_EN_LIGNE_ACTIVE,
+} from "../lib/fonctions-coupees";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import OpenAI, { NotFoundError, PermissionDeniedError, toFile } from "openai";
 import { z } from "zod";
@@ -346,7 +349,10 @@ export async function proposeChanges(
       nom: "La consigne",
       texte: text,
       verifierMots: true,
-      motsAcceptes: [settings.organisation.name, ...(reglages.match(/\p{Lu}[\p{L}'’-]{2,}/gu) ?? [])],
+      motsAcceptes: [
+        settings.organisation.name,
+        ...(reglages.match(/\p{Lu}[\p{L}'’-]{2,}/gu) ?? []),
+      ],
     },
   ]);
 

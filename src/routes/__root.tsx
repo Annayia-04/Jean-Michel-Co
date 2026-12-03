@@ -28,8 +28,8 @@ function NotFoundComponent() {
         <h1 className="font-display text-7xl font-semibold text-foreground">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">Page introuvable</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Cette page n'existe pas, ou l'élément demandé a été supprimé (par exemple un CV arrivé
-          au terme de sa durée de conservation).
+          Cette page n'existe pas, ou l'élément demandé a été supprimé (par exemple un CV arrivé au
+          terme de sa durée de conservation).
         </p>
         <div className="mt-6">
           <Link
@@ -100,7 +100,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       // Même titre d'onglet sur toutes les pages (demande du client).
       { title: "Hackathon Oreegami" },
-      { name: "description", content: "Jean-Michel : vos documents pseudonymisés sur le poste, relus par vous, avant toute lecture par une IA." },
+      {
+        name: "description",
+        content:
+          "Jean-Michel : vos documents pseudonymisés sur le poste, relus par vous, avant toute lecture par une IA.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

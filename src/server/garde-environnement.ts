@@ -29,7 +29,9 @@ export function verifierEnvironnement(env: NodeJS.ProcessEnv = process.env) {
 export function verifierProfilFictif(env: NodeJS.ProcessEnv = process.env) {
   if (env["DATABASE_URL"]) throw new Error("Indisponible sur une base de production.");
   if (env["JM_BUREAU"] === "1") {
-    throw new Error("Réinitialisation refusée sur le poste de travail : elle effacerait de vraies données.");
+    throw new Error(
+      "Réinitialisation refusée sur le poste de travail : elle effacerait de vraies données.",
+    );
   }
   if (env["JM_PROFIL_FICTIF"] !== "1" || !env["OREEGAMI_DATA_DIR"]) {
     throw new Error(
@@ -37,4 +39,3 @@ export function verifierProfilFictif(env: NodeJS.ProcessEnv = process.env) {
     );
   }
 }
-

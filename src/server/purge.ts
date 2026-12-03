@@ -17,7 +17,8 @@ export const VIDAGE_AUTO_CORBEILLE = false;
 
 export async function purgeExpired() {
   const now = Date.now();
-  if (globalForPurge.__oreegamiPurgedAt && now - globalForPurge.__oreegamiPurgedAt < 3_600_000) return;
+  if (globalForPurge.__oreegamiPurgedAt && now - globalForPurge.__oreegamiPurgedAt < 3_600_000)
+    return;
   globalForPurge.__oreegamiPurgedAt = now;
   const db = await getDb();
   const months = (await getStoredSettings()).securite.retentionMonths;

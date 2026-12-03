@@ -197,7 +197,7 @@ async function collectMailbox(
   const lock = await imap.getMailboxLock(target.mailbox);
   try {
     const uids = target.since
-      ? ((await imap.search({ since: target.since }, { uid: true })) || [])
+      ? (await imap.search({ since: target.since }, { uid: true })) || []
       : null;
     const range = uids ? (uids.length ? uids.join(",") : null) : "1:*";
     if (!range) return;
@@ -214,7 +214,9 @@ async function collectMailbox(
       if (!msg || !msg.source) continue;
       const parsed = await simpleParser(msg.source);
       const messageId = parsed.messageId ?? `${target.mailbox}-uid-${uid}`;
-      const files = parsed.attachments.filter((a) => isSuggestedFile(a.filename ?? "", a.contentType));
+      const files = parsed.attachments.filter((a) =>
+        isSuggestedFile(a.filename ?? "", a.contentType),
+      );
       if (files.length === 0) continue;
       for (const [index, attachment] of files.entries()) {
         const fileName = attachment.filename ?? `piece-jointe-${uid}-${index + 1}`;
@@ -229,7 +231,12 @@ async function collectMailbox(
           const [ingested] = await db
             .select({ id: candidates.id })
             .from(candidates)
-            .where(and(eq(candidates.campaignId, target.campaignId), eq(candidates.sourceRef, sourceRef)));
+            .where(
+              and(
+                eq(candidates.campaignId, target.campaignId),
+                eq(candidates.sourceRef, sourceRef),
+              ),
+            );
           if (ingested) continue;
         }
         const bytes = new Uint8Array(attachment.content);

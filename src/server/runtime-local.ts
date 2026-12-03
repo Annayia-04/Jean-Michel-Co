@@ -129,16 +129,26 @@ export async function dezipperMoteur(zip: string, onProgress?: Progression) {
           mkdirSync(join(dossier, entree.fileName), { recursive: true });
           return archive.readEntry();
         }
-        entrees.push({ nom: entree.fileName, compresse: entree.compressedSize, decompresse: entree.uncompressedSize });
+        entrees.push({
+          nom: entree.fileName,
+          compresse: entree.compressedSize,
+          decompresse: entree.uncompressedSize,
+        });
         archive.openReadStream(entree, (err, flux) => {
-          if (err || !flux) return rejeter(err ?? new Error(`Lecture impossible : ${entree.fileName}`));
+          if (err || !flux)
+            return rejeter(err ?? new Error(`Lecture impossible : ${entree.fileName}`));
           const cible = join(dossier, entree.fileName);
           mkdirSync(join(cible, ".."), { recursive: true });
           const sortie = createWriteStream(cible);
           flux.on("error", rejeter);
           sortie.on("error", rejeter);
           sortie.on("finish", () => {
-            onProgress?.("dezip", entrees.reduce((n, e) => n + e.decompresse, 0), 0, "Installation du moteur local");
+            onProgress?.(
+              "dezip",
+              entrees.reduce((n, e) => n + e.decompresse, 0),
+              0,
+              "Installation du moteur local",
+            );
             archive.readEntry();
           });
           flux.pipe(sortie);
@@ -201,7 +211,9 @@ export function noterActivite() {
 /** Demande au moteur de vider la mémoire vidéo : `keep_alive: 0` décharge les modèles. */
 export async function dechargerModeles() {
   try {
-    const r = await fetch(`http://127.0.0.1:${PORT_MOTEUR}/api/ps`, { signal: AbortSignal.timeout(2000) });
+    const r = await fetch(`http://127.0.0.1:${PORT_MOTEUR}/api/ps`, {
+      signal: AbortSignal.timeout(2000),
+    });
     const { models } = (await r.json()) as { models?: { name: string }[] };
     for (const modele of models ?? []) {
       await fetch(`http://127.0.0.1:${PORT_MOTEUR}/api/generate`, {

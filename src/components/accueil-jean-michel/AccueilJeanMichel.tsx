@@ -112,14 +112,19 @@ export function AccueilJeanMichel({
   // le titre est centré entre la ligne du fond et le filet au-dessus de « Que puis-je faire pour vous ? »,
   // du haut des majuscules à la ligne de base (la jambe du « j » n'entre pas dans le calcul)
   const centrerTitre = useCallback(() => {
-    const sign = enseigne.current, sub = sousTitre.current, stage = racine.current, home = colonne.current;
+    const sign = enseigne.current,
+      sub = sousTitre.current,
+      stage = racine.current,
+      home = colonne.current;
     if (!sign || !sub || !stage || !home) return;
     sign.style.marginTop = "";
     sign.style.marginBottom = "";
-    const r = sign.getBoundingClientRect(), vb = sign.viewBox.baseVal;
+    const r = sign.getBoundingClientRect(),
+      vb = sign.viewBox.baseVal;
     if (!r.width || !vb || !vb.width) return;
     const k = r.width / vb.width;
-    const hautMaj = r.top + (LIGNE_DE_BASE - HAUTEUR_MAJUSCULES) * k, base = r.top + LIGNE_DE_BASE * k;
+    const hautMaj = r.top + (LIGNE_DE_BASE - HAUTEUR_MAJUSCULES) * k,
+      base = r.top + LIGNE_DE_BASE * k;
     const ligne = stage.getBoundingClientRect().top + LIGNE_DU_FOND;
     const filet = home.getBoundingClientRect().top + sub.offsetTop;
     const d = (filet - base - (hautMaj - ligne)) / 2;
@@ -130,7 +135,10 @@ export function AccueilJeanMichel({
 
   // le prénom suit le salut sur la même ligne ; l'enseigne s'élargit pour contenir les deux mots
   const placerNom = useCallback(() => {
-    const sign = enseigne.current, tube = tubeSalut.current, nomTube = tubeNom.current, g = groupeNom.current;
+    const sign = enseigne.current,
+      tube = tubeSalut.current,
+      nomTube = tubeNom.current,
+      g = groupeNom.current;
     if (!sign || !tube || !nomTube || !g) return null;
     const bb = tube.getBBox();
     const x = Math.round(bb.x + bb.width + CORPS * 0.26);
@@ -138,27 +146,40 @@ export function AccueilJeanMichel({
     const nb = nomTube.getBBox();
     sign.setAttribute("viewBox", `0 0 ${Math.ceil(nb.x + nb.width + 14)} 240`);
     centrerTitre();
-    const y0 = Math.min(bb.y, nb.y), y1 = Math.max(bb.y + bb.height, nb.y + nb.height);
-    return { x: bb.x, y: y0, width: nb.x + nb.width - bb.x, height: y1 - y0, largeurSalut: bb.width };
+    const y0 = Math.min(bb.y, nb.y),
+      y1 = Math.max(bb.y + bb.height, nb.y + nb.height);
+    return {
+      x: bb.x,
+      y: y0,
+      width: nb.x + nb.width - bb.x,
+      height: y1 - y0,
+      largeurSalut: bb.width,
+    };
   }, [centrerTitre]);
 
   // l'enseigne s'écrit d'un seul trait : un balayage de gauche à droite, une étincelle, puis un grésillement
   useLayoutEffect(() => {
-    let annule = false, raf = 0, minuterie = 0;
+    let annule = false,
+      raf = 0,
+      minuterie = 0;
     const allumer = () => {
-      const sign = enseigne.current, sweep = balayage.current, spark = etincelle.current;
+      const sign = enseigne.current,
+        sweep = balayage.current,
+        spark = etincelle.current;
       if (annule || !sign || !sweep || !spark) return;
       sign.classList.remove("jm-flick");
       const bb = placerNom();
       if (!bb) return;
-      const x0 = bb.x - 6, x1 = bb.x + bb.width + 6;
+      const x0 = bb.x - 6,
+        x1 = bb.x + bb.width + 6;
       sweep.setAttribute("y", String(bb.y - 60));
       sweep.setAttribute("height", String(bb.height + 120));
       sweep.setAttribute("x", String(x0));
       sweep.setAttribute("width", "0");
       spark.setAttribute("cy", String(bb.y + bb.height / 2));
       spark.setAttribute("opacity", "0");
-      const duree = 1050 * Math.max(1, bb.width / bb.largeurSalut), t0 = performance.now();
+      const duree = 1050 * Math.max(1, bb.width / bb.largeurSalut),
+        t0 = performance.now();
       const ease = (t: number) => 1 - Math.pow(1 - t, 2.2);
       const image = (now: number) => {
         if (annule) return;
@@ -176,11 +197,13 @@ export function AccueilJeanMichel({
       raf = requestAnimationFrame(image);
       // au changement de salutation, les blocs du dessous rejouent leur entrée
       if (dejaAllume.current && racine.current) {
-        racine.current.querySelectorAll<HTMLElement>(".jm-sub, .jm-composer, .jm-chips, .jm-foot").forEach((el) => {
-          el.style.animation = "none";
-          void el.offsetWidth;
-          el.style.animation = "";
-        });
+        racine.current
+          .querySelectorAll<HTMLElement>(".jm-sub, .jm-composer, .jm-chips, .jm-foot")
+          .forEach((el) => {
+            el.style.animation = "none";
+            void el.offsetWidth;
+            el.style.animation = "";
+          });
       }
       dejaAllume.current = true;
     };
@@ -209,11 +232,17 @@ export function AccueilJeanMichel({
       return;
     }
     let max = BARRE_MAX;
-    const bar = ask.closest<HTMLElement>(".dg-chatbar"), field = ask.closest<HTMLElement>(".dg-field");
+    const bar = ask.closest<HTMLElement>(".dg-chatbar"),
+      field = ask.closest<HTMLElement>(".dg-field");
     if (bar && field && getComputedStyle(bar).position === "absolute") {
-      const fb = field.getBoundingClientRect(), bb = bar.getBoundingClientRect();
+      const fb = field.getBoundingClientRect(),
+        bb = bar.getBoundingClientRect();
       const place =
-        fb.bottom - parseFloat(getComputedStyle(field).borderBottomWidth) - BARRE_MARGE - bb.top - (bb.height - ask.offsetHeight);
+        fb.bottom -
+        parseFloat(getComputedStyle(field).borderBottomWidth) -
+        BARRE_MARGE -
+        bb.top -
+        (bb.height - ask.offsetHeight);
       max = Math.max(36, Math.min(BARRE_MAX, place));
     }
     const aLaFin = ask.selectionEnd === ask.value.length;
@@ -269,16 +298,20 @@ export function AccueilJeanMichel({
   /* ------------------------------ les fichiers ------------------------------ */
   const selecteur = useRef<HTMLInputElement>(null);
   const [glisse, setGlisse] = useState(false);
-  const transmettre = useCallback((liste: FileList | File[] | null) => {
-    const fichiers = liste ? [...liste] : [];
-    if (fichiers.length) onFichiers?.(fichiers);
-  }, [onFichiers]);
+  const transmettre = useCallback(
+    (liste: FileList | File[] | null) => {
+      const fichiers = liste ? [...liste] : [];
+      if (fichiers.length) onFichiers?.(fichiers);
+    },
+    [onFichiers],
+  );
   const choisirUnFichier = () => selecteur.current?.click();
 
   // un fichier qui survole la page allume la zone de dépôt ; on peut le lâcher n'importe où
   useEffect(() => {
     let profondeur = 0;
-    const contientDesFichiers = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+    const contientDesFichiers = (e: DragEvent) =>
+      !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
     const entree = (e: DragEvent) => {
       if (!contientDesFichiers(e)) return;
       e.preventDefault();
@@ -333,7 +366,13 @@ export function AccueilJeanMichel({
           {salut} {nom}
         </h1>
 
-        <svg ref={enseigne} className="jm-sign" viewBox="0 0 760 240" aria-hidden="true" focusable="false">
+        <svg
+          ref={enseigne}
+          className="jm-sign"
+          viewBox="0 0 760 240"
+          aria-hidden="true"
+          focusable="false"
+        >
           <defs>
             <linearGradient id={ids.degrade} x1="0" y1="0" x2="1" y2="0">
               <stop className="jm-g1" offset="0" stopColor="#D98B1C" />
@@ -351,10 +390,23 @@ export function AccueilJeanMichel({
             </clipPath>
           </defs>
           <g clipPath={`url(#${ids.balayage})`}>
-            <Neon texte={salut} degrade={ids.degrade} large={ids.large} doux={ids.doux} x={0} tubeRef={tubeSalut} />
+            <Neon
+              texte={salut}
+              degrade={ids.degrade}
+              large={ids.large}
+              doux={ids.doux}
+              x={0}
+              tubeRef={tubeSalut}
+            />
             {/* le prénom : même tube néon que le salut, allumé dans le même balayage */}
             <g ref={groupeNom}>
-              <Neon texte={nom} degrade={ids.degrade} large={ids.large} doux={ids.doux} tubeRef={tubeNom} />
+              <Neon
+                texte={nom}
+                degrade={ids.degrade}
+                large={ids.large}
+                doux={ids.doux}
+                tubeRef={tubeNom}
+              />
             </g>
           </g>
           <circle ref={etincelle} r="7" cx="0" cy="120" fill="#FFEFD8" opacity="0" />
@@ -372,7 +424,16 @@ export function AccueilJeanMichel({
             }}
           >
             <span className="dg-icon" aria-hidden="true">
-              <svg width="36" height="36" viewBox="0 0 44 44" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                width="36"
+                height="36"
+                viewBox="0 0 44 44"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M22 28V8M14 16l8-8 8 8M8 26v6a5 5 0 0 0 5 5h18a5 5 0 0 0 5-5v-6" />
               </svg>
             </span>
@@ -390,7 +451,16 @@ export function AccueilJeanMichel({
             <div className="dg-field" onMouseDown={viserLaBarre}>
               {/* même trait, même taille que l'icône de dépôt : une bulle de message */}
               <span className="dg-icon" aria-hidden="true">
-                <svg width="36" height="36" viewBox="0 0 44 44" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  width="36"
+                  height="36"
+                  viewBox="0 0 44 44"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M13 37v-7a5 5 0 0 1-5-5V14a5 5 0 0 1 5-5h18a5 5 0 0 1 5 5v11a5 5 0 0 1-5 5H20zM15 17h14M15 22h9" />
                 </svg>
               </span>
@@ -410,7 +480,16 @@ export function AccueilJeanMichel({
                     onKeyDown={auClavier}
                   />
                   <button type="submit" className="dg-send" disabled={!pret} aria-label="Envoyer">
-                    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 18 18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <path d="M9 14V4M4.5 8.5 9 4l4.5 4.5" />
                     </svg>
                   </button>

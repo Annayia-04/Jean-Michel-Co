@@ -636,7 +636,8 @@ function Assistant() {
                   <h1>Que puis-je faire pour vous ?</h1>
                   <p>
                     Je lis vos documents relus, les pièces jointes reçues et les modèles de contrat.
-                    Vos noms sont remplacés par des étiquettes avant tout envoi (pseudonymisation), et rien n'est fait sans votre accord.
+                    Vos noms sont remplacés par des étiquettes avant tout envoi (pseudonymisation),
+                    et rien n'est fait sans votre accord.
                   </p>
                 </div>
               ) : null}
@@ -760,10 +761,9 @@ function Assistant() {
                   ) : null}
                   {rel.suspects.length ? (
                     <p className="jmc-carte__alerte">
-                      À vérifier avant de valider (un nom ?) :{" "}
-                      {rel.suspects.slice(0, 8).join(", ")}
-                      {rel.suspects.length > 8 ? "…" : ""}. Ouvrez le détail pour masquer chaque
-                      mot ou confirmer qu'il n'est pas confidentiel.
+                      À vérifier avant de valider (un nom ?) : {rel.suspects.slice(0, 8).join(", ")}
+                      {rel.suspects.length > 8 ? "…" : ""}. Ouvrez le détail pour masquer chaque mot
+                      ou confirmer qu'il n'est pas confidentiel.
                     </p>
                   ) : null}
                   <div className="jmc-boutons">
@@ -915,10 +915,18 @@ function Assistant() {
                     Destination : <strong>{prepared.destination}</strong>
                   </p>
                   <details className="jmc-oubli">
-                    <summary>Voir le message complet envoyé ({prepared.message.length.toLocaleString("fr-FR")} caractères)</summary>
+                    <summary>
+                      Voir le message complet envoyé (
+                      {prepared.message.length.toLocaleString("fr-FR")} caractères)
+                    </summary>
                     <pre
                       tabIndex={0}
-                      style={{ whiteSpace: "pre-wrap", maxHeight: "18rem", overflow: "auto", fontSize: "12px" }}
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        maxHeight: "18rem",
+                        overflow: "auto",
+                        fontSize: "12px",
+                      }}
                     >
                       {prepared.message}
                     </pre>
@@ -997,9 +1005,7 @@ function Assistant() {
                     }
                     title={
                       dictationUnavailableReason() ??
-                      (micro.status === "recording"
-                        ? "Arrêter et transcrire"
-                        : "Dicter la demande")
+                      (micro.status === "recording" ? "Arrêter et transcrire" : "Dicter la demande")
                     }
                     aria-pressed={micro.status === "recording"}
                     data-dictee={micro.status === "recording" ? "actif" : dictee}
@@ -1018,7 +1024,8 @@ function Assistant() {
                   </button>
                   {micro.status === "recording" ? (
                     <span className="jmc-dictee" role="status">
-                      Dictée {Math.floor(micro.elapsed / 60)}:{String(micro.elapsed % 60).padStart(2, "0")}
+                      Dictée {Math.floor(micro.elapsed / 60)}:
+                      {String(micro.elapsed % 60).padStart(2, "0")}
                       <button
                         type="button"
                         onClick={() => micro.cancel()}
@@ -1115,8 +1122,8 @@ function Assistant() {
                 </div>
               </form>
               <p className="jmc-note">
-                Les noms sont remplacés par des étiquettes et vous relisez chaque demande, avec sa destination, avant l'envoi. Entrée pour
-                envoyer, Maj + Entrée pour aller à la ligne.
+                Les noms sont remplacés par des étiquettes et vous relisez chaque demande, avec sa
+                destination, avant l'envoi. Entrée pour envoyer, Maj + Entrée pour aller à la ligne.
               </p>
 
               {accueil ? (

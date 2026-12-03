@@ -71,7 +71,10 @@ function sweep() {
 function faireDeLaPlace(octetsEntrants: number) {
   const parAge = [...pending.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt);
   let octets = parAge.reduce((n, [, p]) => n + p.bytes.length, 0);
-  while (parAge.length && (parAge.length >= MAX_DEPOTS || octets + octetsEntrants > MAX_OCTETS_DEPOTS)) {
+  while (
+    parAge.length &&
+    (parAge.length >= MAX_DEPOTS || octets + octetsEntrants > MAX_OCTETS_DEPOTS)
+  ) {
     const [id, p] = parAge.shift()!;
     pending.delete(id);
     octets -= p.bytes.length;
@@ -117,12 +120,17 @@ function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoic
   const byLabel = new Map<string, SasGroup>();
   for (const r of res.replacements) {
     const base = r.label.replace(/_NOM$/, "");
-    const group =
-      byLabel.get(base) ??
-      { label: base, kind: r.kind, originals: [], count: 0, occurrences: [] };
+    const group = byLabel.get(base) ?? {
+      label: base,
+      kind: r.kind,
+      originals: [],
+      count: 0,
+      occurrences: [],
+    };
     group.count++;
     const shown = r.original.replace(/\s+/g, " ").trim();
-    if (!group.originals.some((o) => normalize(o) === normalize(shown))) group.originals.push(shown);
+    if (!group.originals.some((o) => normalize(o) === normalize(shown)))
+      group.originals.push(shown);
     if (group.occurrences.length < MAX_OCCURRENCES) {
       group.occurrences.push({
         start: r.start,
@@ -155,10 +163,15 @@ function buildPreview(id: string, p: Pending, table: Table, choices: ReviewChoic
 async function findSameName(fileName: string) {
   const db = await getDb();
   const [row] = await db
-    .select({ count: sql<number>`count(*)::int`, lastAt: sql<string | null>`max(${sasDocuments.createdAt})::text` })
+    .select({
+      count: sql<number>`count(*)::int`,
+      lastAt: sql<string | null>`max(${sasDocuments.createdAt})::text`,
+    })
     .from(sasDocuments)
     .where(and(eq(sasDocuments.fileName, fileName), isNull(sasDocuments.deletedAt)));
-  return row && row.count > 0 && row.lastAt ? { count: row.count, lastAt: new Date(row.lastAt).toISOString() } : null;
+  return row && row.count > 0 && row.lastAt
+    ? { count: row.count, lastAt: new Date(row.lastAt).toISOString() }
+    : null;
 }
 
 export async function receiveDocument(fileName: string, bytes: Uint8Array) {
@@ -167,7 +180,9 @@ export async function receiveDocument(fileName: string, bytes: Uint8Array) {
     doc = await readDocument(bytes);
   } catch (error) {
     if (error instanceof UnsupportedFormatError) {
-      throw new Error("Format non pris en charge : PDF, Word (.docx, .doc), LibreOffice (.odt) ou photo (JPEG, PNG).");
+      throw new Error(
+        "Format non pris en charge : PDF, Word (.docx, .doc), LibreOffice (.odt) ou photo (JPEG, PNG).",
+      );
     }
     console.error("Sas : lecture impossible", error);
     throw new Error("Fichier illisible ou protégé par un mot de passe.");
@@ -210,7 +225,9 @@ async function saveReviewed(id: string, choices: ReviewChoices, userId: string) 
   const preview = await updateTable((table) => {
     const result = buildPreview(id, p, table, choices);
     if (result.leaks.length) {
-      throw new Error(`Données encore visibles : ${result.leaks.join(", ")}. Masquez-les avant de valider.`);
+      throw new Error(
+        `Données encore visibles : ${result.leaks.join(", ")}. Masquez-les avant de valider.`,
+      );
     }
     if (result.suspects.length) {
       throw new Error(
@@ -301,7 +318,11 @@ export async function listStoredDocuments() {
 export async function storedForAi(id: string) {
   const db = await getDb();
   const [row] = await db
-    .select({ labeledText: sasDocuments.labeledText, docType: sasDocuments.docType, fileName: sasDocuments.fileName })
+    .select({
+      labeledText: sasDocuments.labeledText,
+      docType: sasDocuments.docType,
+      fileName: sasDocuments.fileName,
+    })
     .from(sasDocuments)
     .where(and(eq(sasDocuments.id, id), isNull(sasDocuments.deletedAt)));
   if (!row) throw new Error("Document introuvable (ou dans la corbeille).");
@@ -313,7 +334,12 @@ export async function storedForAi(id: string) {
 export async function campaignBrief(campaignId: string) {
   const db = await getDb();
   const [c] = await db
-    .select({ title: campaigns.title, team: campaigns.team, location: campaigns.location, scoreAxes: campaigns.scoreAxes })
+    .select({
+      title: campaigns.title,
+      team: campaigns.team,
+      location: campaigns.location,
+      scoreAxes: campaigns.scoreAxes,
+    })
     .from(campaigns)
     .where(and(eq(campaigns.id, campaignId), isNull(campaigns.deletedAt)));
   if (!c) throw new Error("Campagne introuvable.");
@@ -324,8 +350,18 @@ export async function campaignBrief(campaignId: string) {
     .orderBy(asc(criteria.position));
   const lines = [
     `Poste : ${c.title}${c.team ? ` (${c.team})` : ""}${c.location ? `, ${c.location}` : ""}.`,
-    ...(list.length ? ["Critères :", ...list.map((x) => `- ${x.label} : ${x.value}${x.eliminatory ? " (éliminatoire)" : ""}`)] : []),
-    ...(c.scoreAxes.length ? ["Points à évaluer :", ...c.scoreAxes.map((a) => `- ${a.label} (${a.weight} %) : ${a.description}`)] : []),
+    ...(list.length
+      ? [
+          "Critères :",
+          ...list.map((x) => `- ${x.label} : ${x.value}${x.eliminatory ? " (éliminatoire)" : ""}`),
+        ]
+      : []),
+    ...(c.scoreAxes.length
+      ? [
+          "Points à évaluer :",
+          ...c.scoreAxes.map((a) => `- ${a.label} (${a.weight} %) : ${a.description}`),
+        ]
+      : []),
   ];
   return { title: c.title, brief: lines.join("\n") };
 }
@@ -353,7 +389,10 @@ export async function addStoredToCampaign(documentId: string, campaignId: string
 // Classement corrigé à la main (document rangé dans le mauvais dossier).
 export async function moveStoredDocument(id: string, docType: DocType) {
   const db = await getDb();
-  await db.update(sasDocuments).set({ docType }).where(and(eq(sasDocuments.id, id), isNull(sasDocuments.deletedAt)));
+  await db
+    .update(sasDocuments)
+    .set({ docType })
+    .where(and(eq(sasDocuments.id, id), isNull(sasDocuments.deletedAt)));
 }
 
 export async function trashStoredDocument(id: string) {
@@ -414,7 +453,13 @@ export async function labelValues(text: string) {
     const base = label.replace(/_NOM$/, "");
     const entry = table.entries.find((e) => e.label === base);
     if (!entry) return [];
-    return [{ label, kind: entry.kind, value: label.endsWith("_NOM") ? (entry.surname ?? entry.value) : entry.value }];
+    return [
+      {
+        label,
+        kind: entry.kind,
+        value: label.endsWith("_NOM") ? (entry.surname ?? entry.value) : entry.value,
+      },
+    ];
   });
 }
 
@@ -427,7 +472,12 @@ Reprends-les exactement telles quelles dans ta réponse, sans jamais chercher à
 Réponds en français, de façon claire et structurée (titres, listes), sans tableau Markdown.`;
 
 // Réponse conservée avec le document (telle qu'échangée avec l'IA, donc étiquetée).
-export async function saveAnswer(documentId: string, request: string, answerLabeled: string, userId: string) {
+export async function saveAnswer(
+  documentId: string,
+  request: string,
+  answerLabeled: string,
+  userId: string,
+) {
   const db = await getDb();
   const [doc] = await db
     .select({ id: sasDocuments.id })
@@ -465,7 +515,11 @@ export async function listAnswers(documentId: string) {
 // Contrôle commun avant tout envoi (à l'IA ou copié pour Claude) : document et demande.
 // Le document a été relu (mots à vérifier traités à la validation) ; la demande, saisie librement,
 // est contrôlée ici, mots à vérifier compris, sauf ceux que la personne a confirmés.
-export async function controlerEnvoiSas(labeledText: string, request: string, motsVerifies: string[] = []) {
+export async function controlerEnvoiSas(
+  labeledText: string,
+  request: string,
+  motsVerifies: string[] = [],
+) {
   await controlerSortie([
     { nom: "Le document", texte: labeledText },
     { nom: "La demande", texte: request, verifierMots: true, motsAcceptes: motsVerifies },
@@ -548,8 +602,8 @@ export async function restoreAnswer(text: string) {
   const table = await loadTable();
   const restored = restore(text, table);
   const known = new Set(table.entries.map((e) => e.label));
-  const labels = [...new Set(text.match(/(?<=\[\s*)[A-Za-z_]+_\d+(?=(?:_NOM)?\s*\])/g) ?? [])].map((l) =>
-    l.toUpperCase(),
+  const labels = [...new Set(text.match(/(?<=\[\s*)[A-Za-z_]+_\d+(?=(?:_NOM)?\s*\])/g) ?? [])].map(
+    (l) => l.toUpperCase(),
   );
   // Une valeur de la table présente en clair dans la réponse : l'IA l'a deviné, ou elle était déjà là.
   return {

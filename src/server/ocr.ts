@@ -44,13 +44,13 @@ const PAGE_VIDE = 30;
 // `fra.traineddata.gz` : `createRequire` ne résout plus les paquets, il faut donc lire le dossier.
 function cheminOcr(): { langPath: string; corePath: string; gzip: boolean } {
   const local = join(dirname(fileURLToPath(import.meta.url)), "tesseract");
-  if (existsSync(join(local, "fra.traineddata.gz"))) return { langPath: local, corePath: local, gzip: true };
+  if (existsSync(join(local, "fra.traineddata.gz")))
+    return { langPath: local, corePath: local, gzip: true };
   const paquet = createRequire(import.meta.url);
   const fra = paquet("@tesseract.js-data/fra") as { langPath: string; gzip: boolean };
   const noyau = dirname(paquet.resolve("tesseract.js-core/package.json"));
   return { langPath: fra.langPath, corePath: noyau, gzip: fra.gzip };
 }
-
 
 // Rend en images les pages demandées (numéros à partir de 1).
 async function pdfPagesAsImages(bytes: Uint8Array, numeros: number[]) {
@@ -58,7 +58,10 @@ async function pdfPagesAsImages(bytes: Uint8Array, numeros: number[]) {
   const pdf = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0 });
   const images: Uint8Array[] = [];
   for (const p of numeros) {
-    const png = await renderPageAsImage(pdf, p, { canvasImport: () => import("@napi-rs/canvas"), scale: 2 });
+    const png = await renderPageAsImage(pdf, p, {
+      canvasImport: () => import("@napi-rs/canvas"),
+      scale: 2,
+    });
     images.push(new Uint8Array(png));
   }
   return images;
@@ -77,10 +80,18 @@ export async function readDocument(bytes: Uint8Array): Promise<ReadResult & { pa
   }
   if (!isPdf(bytes)) return { ...(await readCv(bytes)), ocr: false };
   const pdf = await readPdf(bytes);
-  const vides = pdf.pageTexts.flatMap((t, i) => (t.replace(/\s/g, "").length < PAGE_VIDE ? [i] : []));
-  if (!vides.length) return { text: pdf.text, author: pdf.author, readable: pdf.readable, ocr: false };
+  const vides = pdf.pageTexts.flatMap((t, i) =>
+    t.replace(/\s/g, "").length < PAGE_VIDE ? [i] : [],
+  );
+  if (!vides.length)
+    return { text: pdf.text, author: pdf.author, readable: pdf.readable, ocr: false };
   const lues = vides.slice(0, MAX_PAGES);
-  const textes = await recognizePages(await pdfPagesAsImages(bytes, lues.map((i) => i + 1)));
+  const textes = await recognizePages(
+    await pdfPagesAsImages(
+      bytes,
+      lues.map((i) => i + 1),
+    ),
+  );
   const pages = [...pdf.pageTexts];
   lues.forEach((i, k) => {
     pages[i] = textes[k] ?? "";

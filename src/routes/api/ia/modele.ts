@@ -1,7 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getSessionUser, mustConfigureTwoFactor } from "@/server/auth";
 import { pullModel } from "@/server/ollama";
-import { demarrerMoteur, dezipperMoteur, moteurInstalle, telechargerMoteur } from "@/server/runtime-local";
+import {
+  demarrerMoteur,
+  dezipperMoteur,
+  moteurInstalle,
+  telechargerMoteur,
+} from "@/server/runtime-local";
 import { getAiConfig } from "@/server/settings";
 
 // Téléchargement du modèle local, en flux d'événements.

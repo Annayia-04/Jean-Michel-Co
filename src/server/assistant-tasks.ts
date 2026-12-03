@@ -190,7 +190,9 @@ async function noteCv(
       (v) => noteSchema.parse(v),
     );
     // Un critère sans note n'est pas un zéro : le CV n'est pas classé, et on le dit.
-    const manquants = axes.filter((a) => typeof r.scores[a.id] !== "number" || !Number.isFinite(r.scores[a.id]));
+    const manquants = axes.filter(
+      (a) => typeof r.scores[a.id] !== "number" || !Number.isFinite(r.scores[a.id]),
+    );
     if (manquants.length) {
       return vide(
         `L'IA n'a pas noté ${manquants.length} critère(s) : ce CV n'est pas classé. Relancez le tri pour ce CV.`,

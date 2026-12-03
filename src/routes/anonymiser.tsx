@@ -74,7 +74,10 @@ const CLE_TRAITEMENT = "import-traitement";
 
 function traitementsEnregistres(): Record<string, TraitementId> {
   try {
-    const sauve = JSON.parse(localStorage.getItem(CLE_TRAITEMENT) ?? "{}") as Record<string, string>;
+    const sauve = JSON.parse(localStorage.getItem(CLE_TRAITEMENT) ?? "{}") as Record<
+      string,
+      string
+    >;
     return Object.fromEntries(
       Object.entries(sauve).filter((e): e is [string, TraitementId] =>
         TRAITEMENTS.some((t) => t.id === e[1]),
@@ -242,28 +245,28 @@ function Anonymiser() {
       </p>
 
       {ESPACE_RH_ACTIF && (
-      <div className="jm-seg" role="tablist" aria-label="Ce que vous déposez">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={!enCv}
-          className="jm-seg__item"
-          data-actif={!enCv}
-          onClick={() => setMode("document")}
-        >
-          Un document
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={enCv}
-          className="jm-seg__item"
-          data-actif={enCv}
-          onClick={() => setMode("cv")}
-        >
-          Des CV <span className="jm-seg__compte">{aRelire.length}</span>
-        </button>
-      </div>
+        <div className="jm-seg" role="tablist" aria-label="Ce que vous déposez">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!enCv}
+            className="jm-seg__item"
+            data-actif={!enCv}
+            onClick={() => setMode("document")}
+          >
+            Un document
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={enCv}
+            className="jm-seg__item"
+            data-actif={enCv}
+            onClick={() => setMode("cv")}
+          >
+            Des CV <span className="jm-seg__compte">{aRelire.length}</span>
+          </button>
+        </div>
       )}
 
       {enCv ? (

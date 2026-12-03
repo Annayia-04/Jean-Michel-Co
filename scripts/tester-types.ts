@@ -25,14 +25,26 @@ const examples: [string, string, string][] = [
     "FACTURE N° F-2026-0310\nDésignation Qté Montant\nTotal HT 1 200,00\nTotal TTC 1 440,00\nNet à payer : 1 440,00 €\nDate d'échéance : 01/01/2027\nPénalités de retard : 3 fois le taux légal.",
     "facture",
   ],
-  ["accord.pdf", "ACCORD DE CONFIDENTIALITÉ\nEntre la partie divulgatrice et la partie réceptrice.\nLes informations confidentielles comprennent…", "nda"],
+  [
+    "accord.pdf",
+    "ACCORD DE CONFIDENTIALITÉ\nEntre la partie divulgatrice et la partie réceptrice.\nLes informations confidentielles comprennent…",
+    "nda",
+  ],
   [
     "AO-2026.pdf",
     "AVIS D'APPEL D'OFFRES\nRèglement de la consultation et cahier des charges joints.\nDate limite de remise des offres : 15/01/2027.\nCritères d'attribution : prix 40 %, valeur technique 60 %.",
     "appel_offres",
   ],
-  ["avenant.docx", "AVENANT N° 1 AU CONTRAT DE TRAVAIL\nL'article 6 est modifié comme suit. Les autres clauses du contrat restent inchangées.", "avenant"],
-  ["notes.txt", "Compte rendu de la réunion d'équipe : planning de la semaine, commandes de vinyle, rangement de l'atelier.", "autre"],
+  [
+    "avenant.docx",
+    "AVENANT N° 1 AU CONTRAT DE TRAVAIL\nL'article 6 est modifié comme suit. Les autres clauses du contrat restent inchangées.",
+    "avenant",
+  ],
+  [
+    "notes.txt",
+    "Compte rendu de la réunion d'équipe : planning de la semaine, commandes de vinyle, rangement de l'atelier.",
+    "autre",
+  ],
 ];
 
 let ok = 0;
@@ -45,7 +57,9 @@ const check = (label: string, name: string, text: string, want: string) => {
     .join(" ");
   total++;
   if (got === want) ok++;
-  console.log(`${got === want ? "OK    " : "ERREUR"} ${label} -> ${got} (attendu ${want}) [${top}]`);
+  console.log(
+    `${got === want ? "OK    " : "ERREUR"} ${label} -> ${got} (attendu ${want}) [${top}]`,
+  );
 };
 for (const [file, want] of Object.entries(expected)) {
   const doc = await readDocument(new Uint8Array(readFileSync(join(ROOT, file))));

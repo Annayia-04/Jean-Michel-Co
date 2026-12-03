@@ -20,7 +20,13 @@ function verifier(nom: string, ok: boolean, detail = "") {
   console.log(`${ok ? "OK  " : "ÉCHEC"} ${nom}${detail ? ` (${detail})` : ""}`);
 }
 
-function wav(o: { secondes: number; taux?: number; canaux?: number; bits?: number; code?: number }) {
+function wav(o: {
+  secondes: number;
+  taux?: number;
+  canaux?: number;
+  bits?: number;
+  code?: number;
+}) {
   const taux = o.taux ?? 16_000;
   const canaux = o.canaux ?? 1;
   const bits = o.bits ?? 16;
@@ -63,18 +69,34 @@ console.log("--- Lecture du WAV (§ 5.4) ---");
 const mono = lireWav(wav({ secondes: 2 }));
 verifier("WAV 16 kHz mono accepté", mono.length === 32_000);
 const stereo = lireWav(wav({ secondes: 2, taux: 44_100, canaux: 2 }));
-verifier("WAV 44,1 kHz stéréo ramené à 16 kHz", Math.abs(stereo.length - 32_000) <= 1, `${stereo.length} échantillons`);
-verifier("valeurs entre -1 et 1", mono.every((x) => x >= -1 && x <= 1));
+verifier(
+  "WAV 44,1 kHz stéréo ramené à 16 kHz",
+  Math.abs(stereo.length - 32_000) <= 1,
+  `${stereo.length} échantillons`,
+);
+verifier(
+  "valeurs entre -1 et 1",
+  mono.every((x) => x >= -1 && x <= 1),
+);
 verifier("flottant 32 bits refusé", refuse(wav({ secondes: 1, code: 3, bits: 32 })));
 verifier("8 bits refusé", refuse(wav({ secondes: 1, bits: 8 })));
 verifier("3 canaux refusé", refuse(wav({ secondes: 1, canaux: 3 })));
 verifier("fréquence 96 kHz refusée", refuse(wav({ secondes: 1, taux: 96_000 })));
 verifier("trop court refusé", refuse(wav({ secondes: 0.1 })));
-verifier(`plus de ${MAX_DICTATION_SECONDS} s refusé`, refuse(wav({ secondes: MAX_DICTATION_SECONDS + 10, taux: 8_000 })));
-verifier("fichier qui n'est pas un WAV refusé", refuse(new TextEncoder().encode("ceci n'est pas un enregistrement audio, juste du texte")));
+verifier(
+  `plus de ${MAX_DICTATION_SECONDS} s refusé`,
+  refuse(wav({ secondes: MAX_DICTATION_SECONDS + 10, taux: 8_000 })),
+);
+verifier(
+  "fichier qui n'est pas un WAV refusé",
+  refuse(new TextEncoder().encode("ceci n'est pas un enregistrement audio, juste du texte")),
+);
 verifier("en-tête tronqué refusé", refuse(wav({ secondes: 1 }).subarray(0, 30)));
 const tronque = wav({ secondes: 1 });
-verifier("données annoncées plus longues que le fichier : lecture bornée", lireWav(tronque.subarray(0, 44 + 16_000)).length === 8_000);
+verifier(
+  "données annoncées plus longues que le fichier : lecture bornée",
+  lireWav(tronque.subarray(0, 44 + 16_000)).length === 8_000,
+);
 
 console.log("\n--- Interrupteurs du profil de démonstration (P2, P5, P10) ---");
 verifier("transcription en ligne coupée (P2)", TRANSCRIPTION_EN_LIGNE_ACTIVE === false);

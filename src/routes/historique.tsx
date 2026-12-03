@@ -101,9 +101,7 @@ function HistoryPage() {
           const code = typeof e.details["code"] === "string" ? e.details["code"] : null;
           const campagne =
             e.campaignTitle ??
-            (typeof e.details["campaignTitle"] === "string"
-              ? e.details["campaignTitle"]
-              : null);
+            (typeof e.details["campaignTitle"] === "string" ? e.details["campaignTitle"] : null);
           return (
             <tr key={e.id}>
               <td className="jm-tableau__meta">

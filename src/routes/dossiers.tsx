@@ -12,7 +12,8 @@ export const Route = createFileRoute("/dossiers")({
     meta: [
       {
         name: "description",
-        content: "Les neuf dossiers de rangement automatique : un document va dans le dossier de son type.",
+        content:
+          "Les neuf dossiers de rangement automatique : un document va dans le dossier de son type.",
       },
     ],
   }),
@@ -41,7 +42,11 @@ function Dossiers() {
           const total = compte(type);
           return (
             <li key={type}>
-              <Link to="/documents" className="jm-dossier" aria-label={`${FOLDER_LABELS[type]} : ${total} document${total > 1 ? "s" : ""}`}>
+              <Link
+                to="/documents"
+                className="jm-dossier"
+                aria-label={`${FOLDER_LABELS[type]} : ${total} document${total > 1 ? "s" : ""}`}
+              >
                 <span className="jm-dossier__puce" data-dossier={type} aria-hidden="true" />
                 <span className="jm-dossier__nom">{FOLDER_LABELS[type]}</span>
                 <span className="jm-dossier__compte">{total}</span>

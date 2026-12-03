@@ -17,7 +17,10 @@ export const Route = createFileRoute("/contrats_/modele")({
     document: typeof s["document"] === "string" ? s["document"] : "",
   }),
   loaderDeps: ({ search }) => ({ document: search.document }),
-  loader: ({ deps }) => (/^[0-9a-f-]{36}$/i.test(deps.document) ? tplSource({ data: { documentId: deps.document } }) : null),
+  loader: ({ deps }) =>
+    /^[0-9a-f-]{36}$/i.test(deps.document)
+      ? tplSource({ data: { documentId: deps.document } })
+      : null,
   component: TemplateCreatePage,
 });
 
@@ -69,10 +72,18 @@ function TemplateCreatePage() {
   if (!source) {
     return (
       <AppShell>
-        <h1 className="font-display text-4xl font-semibold tracking-tight">Créer un modèle de contrat</h1>
+        <h1 className="font-display text-4xl font-semibold tracking-tight">
+          Créer un modèle de contrat
+        </h1>
         <p className="mt-4 text-muted-foreground">
           Choisissez d'abord un contrat dans{" "}
-          <Link to="/documents" search={{ dossier: "contrat_travail" }} className="text-primary hover:underline">Documents</Link>
+          <Link
+            to="/documents"
+            search={{ dossier: "contrat_travail" }}
+            className="text-primary hover:underline"
+          >
+            Documents
+          </Link>
           , puis « Créer un modèle ».
         </p>
       </AppShell>
@@ -99,7 +110,9 @@ function TemplateCreatePage() {
         data: {
           documentId,
           name,
-          variables: rows.filter((r) => r.variable).map((r) => ({ label: r.label, field: r.field })),
+          variables: rows
+            .filter((r) => r.variable)
+            .map((r) => ({ label: r.label, field: r.field })),
           passages,
         },
       });
@@ -114,18 +127,30 @@ function TemplateCreatePage() {
 
   return (
     <AppShell>
-      <Link to="/contrats" className="text-sm text-muted-foreground hover:text-foreground">← Contrats</Link>
-      <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">Créer un modèle de contrat</h1>
+      <Link to="/contrats" className="text-sm text-muted-foreground hover:text-foreground">
+        ← Contrats
+      </Link>
+      <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">
+        Créer un modèle de contrat
+      </h1>
       <p className="mt-3 max-w-2xl text-muted-foreground">
-        À partir de « {source.fileName} ». Cochez les données qui changent à chaque nouveau contrat : elles deviennent des
-        champs à remplir, et l'ancien salarié disparaît du modèle. Les données non cochées (l'employeur) restent fixes.
+        À partir de « {source.fileName} ». Cochez les données qui changent à chaque nouveau contrat
+        : elles deviennent des champs à remplir, et l'ancien salarié disparaît du modèle. Les
+        données non cochées (l'employeur) restent fixes.
       </p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_1.1fr]">
         <div className="flex flex-col gap-6">
           <section className="rounded-lg border border-border bg-card p-6">
-            <label className="block text-sm font-medium" htmlFor="tpl-name">Nom du modèle</label>
-            <Input id="tpl-name" value={name} onChange={(e) => setName(e.target.value)} className="mt-1" />
+            <label className="block text-sm font-medium" htmlFor="tpl-name">
+              Nom du modèle
+            </label>
+            <Input
+              id="tpl-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="mt-1"
+            />
 
             <h2 className="mt-6 text-sm font-semibold">Données repérées dans le contrat</h2>
             <ul className="mt-2 divide-y divide-border rounded-md border border-border">
@@ -135,20 +160,32 @@ function TemplateCreatePage() {
                     type="checkbox"
                     id={`var-${r.label}`}
                     checked={r.variable}
-                    onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, variable: e.target.checked } : x)))}
+                    onChange={(e) =>
+                      setRows(
+                        rows.map((x, j) => (j === i ? { ...x, variable: e.target.checked } : x)),
+                      )
+                    }
                     className="size-4 accent-primary"
                   />
                   <label htmlFor={`var-${r.label}`} className="min-w-0 flex-1">
                     <span className="block break-words font-medium">{r.value}</span>
-                    <span className="text-xs text-muted-foreground">{KIND_LABELS[r.kind]} · {r.variable ? "champ à remplir" : "reste fixe"}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {KIND_LABELS[r.kind]} · {r.variable ? "champ à remplir" : "reste fixe"}
+                    </span>
                   </label>
                   {r.variable && (
                     <>
-                      <label className="sr-only" htmlFor={`field-${r.label}`}>Nom du champ pour {r.value}</label>
+                      <label className="sr-only" htmlFor={`field-${r.label}`}>
+                        Nom du champ pour {r.value}
+                      </label>
                       <Input
                         id={`field-${r.label}`}
                         value={r.field}
-                        onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, field: e.target.value } : x)))}
+                        onChange={(e) =>
+                          setRows(
+                            rows.map((x, j) => (j === i ? { ...x, field: e.target.value } : x)),
+                          )
+                        }
                         className="h-8 w-56"
                       />
                     </>
@@ -161,7 +198,8 @@ function TemplateCreatePage() {
           <section className="rounded-lg border border-border bg-card p-6">
             <h2 className="text-sm font-semibold">Autres passages à transformer en champ</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Salaire, poste, date d'entrée… : copiez le passage exact depuis l'aperçu et donnez-lui un nom.
+              Salaire, poste, date d'entrée… : copiez le passage exact depuis l'aperçu et donnez-lui
+              un nom.
             </p>
             <form
               className="mt-3 flex flex-col gap-2"
@@ -170,32 +208,60 @@ function TemplateCreatePage() {
                 addPassage();
               }}
             >
-              <label className="sr-only" htmlFor="passage-text">Passage exact</label>
-              <Input id="passage-text" value={newText} onChange={(e) => setNewText(e.target.value)} placeholder="Ex. : 2 150 €" />
+              <label className="sr-only" htmlFor="passage-text">
+                Passage exact
+              </label>
+              <Input
+                id="passage-text"
+                value={newText}
+                onChange={(e) => setNewText(e.target.value)}
+                placeholder="Ex. : 2 150 €"
+              />
               <div className="flex gap-2">
-                <label className="sr-only" htmlFor="passage-field">Nom du champ</label>
-                <Input id="passage-field" value={newField} onChange={(e) => setNewField(e.target.value)} placeholder="Ex. : Salaire brut mensuel" />
-                <Button type="submit" variant="secondary">Ajouter</Button>
+                <label className="sr-only" htmlFor="passage-field">
+                  Nom du champ
+                </label>
+                <Input
+                  id="passage-field"
+                  value={newField}
+                  onChange={(e) => setNewField(e.target.value)}
+                  placeholder="Ex. : Salaire brut mensuel"
+                />
+                <Button type="submit" variant="secondary">
+                  Ajouter
+                </Button>
               </div>
             </form>
             {passages.length > 0 && (
               <ul className="mt-3 flex flex-col gap-1 text-sm">
                 {passages.map((p, i) => (
                   <li key={`${p.text}-${i}`} className="flex items-center gap-2">
-                    <span className="flex-1">« {p.text} » → <strong>{p.field}</strong></span>
-                    <Button size="sm" variant="ghost" onClick={() => setPassages(passages.filter((_, j) => j !== i))}>Retirer</Button>
+                    <span className="flex-1">
+                      « {p.text} » → <strong>{p.field}</strong>
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setPassages(passages.filter((_, j) => j !== i))}
+                    >
+                      Retirer
+                    </Button>
                   </li>
                 ))}
               </ul>
             )}
           </section>
 
-          <Button disabled={busy || !name.trim()} onClick={() => void save()}>Enregistrer le modèle</Button>
+          <Button disabled={busy || !name.trim()} onClick={() => void save()}>
+            Enregistrer le modèle
+          </Button>
         </div>
 
         <section className="rounded-lg border border-border bg-card p-6">
           <h2 className="font-display text-lg font-semibold">Aperçu du modèle</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Les champs apparaissent entre doubles accolades : {"{{Nom du champ}}"}.</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Les champs apparaissent entre doubles accolades : {"{{Nom du champ}}"}.
+          </p>
           <div className="mt-3 max-h-[48rem] overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background p-4 text-sm">
             {preview}
           </div>

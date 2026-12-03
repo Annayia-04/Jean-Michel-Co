@@ -88,7 +88,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 export function ScoreBadge({ score, size = "md" }: { score: number; size?: "md" | "lg" }) {
-  const tone = score >= 80 ? "bg-success/15 text-success" : score >= 70 ? "bg-warning/20 text-warning-foreground" : "bg-muted text-muted-foreground";
+  const tone =
+    score >= 80
+      ? "bg-success/15 text-success"
+      : score >= 70
+        ? "bg-warning/20 text-warning-foreground"
+        : "bg-muted text-muted-foreground";
   return (
     <span
       className={`inline-flex items-baseline gap-0.5 rounded-md font-display font-semibold tabular-nums ${tone} ${size === "lg" ? "px-3 py-1.5 text-3xl" : "px-2 py-0.5 text-lg"}`}
@@ -111,7 +116,9 @@ const stageTones: Record<CandidateStage, string> = {
 
 export function StageBadge({ stage }: { stage: CandidateStage }) {
   return (
-    <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${stageTones[stage]}`}>
+    <span
+      className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${stageTones[stage]}`}
+    >
       {stageLabels[stage]}
     </span>
   );
@@ -137,7 +144,9 @@ export function FlagChip({ kind, label }: { kind: "positif" | "attention"; label
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-        kind === "positif" ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning-foreground"
+        kind === "positif"
+          ? "border-success/30 bg-success/10 text-success"
+          : "border-warning/40 bg-warning/15 text-warning-foreground"
       }`}
     >
       <span aria-hidden>{kind === "positif" ? "▲" : "⚑"}</span>

@@ -79,7 +79,9 @@ export function useRelecture(defaultType: DocType = "autre") {
     // Clics rapprochés : seule la réponse à la dernière demande est affichée.
     const t = ++ticket.current;
     try {
-      const p = await sasPreview({ data: { id: preview.id, keep: k, manual: m, docType: d, dismissed: x } });
+      const p = await sasPreview({
+        data: { id: preview.id, keep: k, manual: m, docType: d, dismissed: x },
+      });
       if (t === ticket.current) setPreview(p);
     } catch (e) {
       toast.error(errorText(e, "Mise à jour impossible."));

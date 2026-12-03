@@ -86,10 +86,7 @@ export async function generateText(options: GenerateOptions): Promise<string> {
       ollamaChat({ ...config.ollama, model: options.model ?? config.ollama.model }, options),
     );
   }
-  return openAiResponse(
-    { ...config.openai, model: options.model ?? config.openai.model },
-    options,
-  );
+  return openAiResponse({ ...config.openai, model: options.model ?? config.openai.model }, options);
 }
 
 // Réponse JSON validée par `parse` (un schéma zod). Le modèle local se trompe parfois de format :
@@ -131,24 +128,24 @@ async function openAiResponse(
   try {
     const response = await client.responses.create(
       {
-      model: config.model,
-      store: false, // OpenAI ne conserve pas la réponse
-      input: [
-        { role: "system", content: options.system },
-        { role: "user", content: options.user },
-      ],
-      ...(options.json
-        ? {
-            text: {
-              format: {
-                type: "json_schema" as const,
-                name: options.json.name,
-                strict: true,
-                schema: options.json.schema,
+        model: config.model,
+        store: false, // OpenAI ne conserve pas la réponse
+        input: [
+          { role: "system", content: options.system },
+          { role: "user", content: options.user },
+        ],
+        ...(options.json
+          ? {
+              text: {
+                format: {
+                  type: "json_schema" as const,
+                  name: options.json.name,
+                  strict: true,
+                  schema: options.json.schema,
+                },
               },
-            },
-          }
-        : {}),
+            }
+          : {}),
       },
       options.signal ? { signal: options.signal } : undefined,
     );

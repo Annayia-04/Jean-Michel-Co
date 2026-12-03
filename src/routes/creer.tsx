@@ -27,7 +27,8 @@ const DEMANDES = [
     demande: "avenant_cdi",
     type: "contrat_travail",
     titre: "Un avenant de passage en CDI",
-    texte: "À partir d'un contrat en CDD déjà déposé : l'avenant reprend les étiquettes du document.",
+    texte:
+      "À partir d'un contrat en CDD déjà déposé : l'avenant reprend les étiquettes du document.",
   },
   {
     demande: "dupliquer_contrat",
@@ -68,7 +69,9 @@ function Creer() {
               <li key={modele.id} className="jm-piece">
                 <div className="jm-piece__corps">
                   <p className="jm-piece__nom">{modele.name}</p>
-                  <p className="jm-piece__meta">{modele.fields} champ{modele.fields > 1 ? "s" : ""} à remplir</p>
+                  <p className="jm-piece__meta">
+                    {modele.fields} champ{modele.fields > 1 ? "s" : ""} à remplir
+                  </p>
                 </div>
                 <Link to="/contrats/nouveau" search={{ modele: modele.id }} className="jm-btn">
                   Remplir le modèle

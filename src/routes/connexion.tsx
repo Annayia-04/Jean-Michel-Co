@@ -83,9 +83,7 @@ function LoginPage() {
           <span aria-hidden="true">✦</span> Jean Michel
         </p>
         <h1 className="jm-seuil__titre">Bonjour.</h1>
-        <p className="jm-seuil__sous">
-          {orgName} · cette application travaille sur cet ordinateur
-        </p>
+        <p className="jm-seuil__sous">{orgName} · cette application travaille sur cet ordinateur</p>
         <div className="jm-seuil__boite">
           {needsCode ? (
             <CodeForm

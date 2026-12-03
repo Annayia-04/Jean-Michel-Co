@@ -32,7 +32,13 @@ export type Kind = (typeof KINDS)[number];
 
 // surname : nom de famille trouvé seul dans un texte, étiqueté [PERSONNE_n_NOM] pour rester
 // rattaché à la personne tout en étant restauré à l'identique.
-export type Entry = { label: string; kind: Kind; value: string; variants: string[]; surname?: string };
+export type Entry = {
+  label: string;
+  kind: Kind;
+  value: string;
+  variants: string[];
+  surname?: string;
+};
 export type Table = { version: 1; entries: Entry[] };
 export type Replacement = {
   label: string;
@@ -83,7 +89,16 @@ export function normalize(s: string) {
     .trim();
 }
 
-const NUMERIC_KINDS = new Set<Kind>(["SIRET", "SIREN", "TVA", "IBAN", "SECU", "TELEPHONE", "IMMATRICULATION", "REFERENCE"]);
+const NUMERIC_KINDS = new Set<Kind>([
+  "SIRET",
+  "SIREN",
+  "TVA",
+  "IBAN",
+  "SECU",
+  "TELEPHONE",
+  "IMMATRICULATION",
+  "REFERENCE",
+]);
 
 // Clé d'identité d'une valeur : « 06 39 98 12 41 » = « +33 6 39 98 12 41 », « Léa » = « LEA ».
 function keyOf(kind: Kind, value: string) {
@@ -144,10 +159,11 @@ const MONTHS =
   "janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre";
 const DATE = `\\d{1,2}(?:er)?[\\s/.-]+(?:\\d{1,2}|${MONTHS})[\\s/.-]+\\d{2,4}`;
 // Types de voie, avec ou sans majuscule (« rue », « Rue »).
-const VOIE = "rue|avenue|av\\.|boulevard|bd|chemin|allée|allee|impasse|place|route|quai|cours|lotissement|résidence|residence|square|esplanade"
-  .split("|")
-  .map((w) => `[${w[0]}${w[0]!.toUpperCase()}]${w.slice(1)}`)
-  .join("|");
+const VOIE =
+  "rue|avenue|av\\.|boulevard|bd|chemin|allée|allee|impasse|place|route|quai|cours|lotissement|résidence|residence|square|esplanade"
+    .split("|")
+    .map((w) => `[${w[0]}${w[0]!.toUpperCase()}]${w.slice(1)}`)
+    .join("|");
 const FORMES = "SAS|SASU|SARL|EURL|SA|SCI|SNC|SCOP";
 // Mot d'un nom d'entreprise : majuscule initiale (ou chiffre), ou petit mot de liaison.
 const CO_WORD = "(?:[\\p{Lu}0-9][\\p{L}0-9'’&.-]*|du|de|des|d'|d’|la|le|les|et|&)";
@@ -169,10 +185,15 @@ const RULES: Rule[] = [
   { kind: "EMAIL", pattern: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu, priority: 9 },
   {
     kind: "LIEN",
-    pattern: /(?:https?:\/\/|www\.)\S+|(?:linkedin|github|facebook|instagram|tiktok|twitter|x)\.com\/\S*/giu,
+    pattern:
+      /(?:https?:\/\/|www\.)\S+|(?:linkedin|github|facebook|instagram|tiktok|twitter|x)\.com\/\S*/giu,
     priority: 9,
   },
-  { kind: "IBAN", pattern: /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?\b/gu, priority: 9 },
+  {
+    kind: "IBAN",
+    pattern: /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?\b/gu,
+    priority: 9,
+  },
   { kind: "TVA", pattern: /\bFR[ ]?[0-9A-Z]{2}[ ]?\d{3}[ ]?\d{3}[ ]?\d{3}\b/gu, priority: 9 },
   {
     kind: "SECU",
@@ -228,7 +249,12 @@ const RULES: Rule[] = [
     group: 1,
     priority: 6,
   },
-  { kind: "NATIONALITE", pattern: /[Nn]ationalit[ée]\s*:?\s*(?:de\s+)?(\p{L}[\p{L}-]+)/gu, group: 1, priority: 5 },
+  {
+    kind: "NATIONALITE",
+    pattern: /[Nn]ationalit[ée]\s*:?\s*(?:de\s+)?(\p{L}[\p{L}-]+)/gu,
+    group: 1,
+    priority: 5,
+  },
   {
     kind: "SITUATION_FAMILIALE",
     pattern:
@@ -239,7 +265,8 @@ const RULES: Rule[] = [
   {
     // Âge isolé en haut du document (« 29 ans | »), sans toucher à « 3 ans d'expérience » plus bas.
     kind: "AGE",
-    pattern: /(?<![\p{L}\p{N}])(?:1[6-9]|[2-6]\d)\s*ans(?![\p{L}])(?!\s*(?:d['’]|de\s|en\s|dans|chez|au\s|à\s|comme|minimum))/gu,
+    pattern:
+      /(?<![\p{L}\p{N}])(?:1[6-9]|[2-6]\d)\s*ans(?![\p{L}])(?!\s*(?:d['’]|de\s|en\s|dans|chez|au\s|à\s|comme|minimum))/gu,
     check: (_v, t, s) => t.slice(0, s).split("\n").length <= 8,
     priority: 5,
   },
@@ -251,8 +278,16 @@ const RULES: Rule[] = [
     ),
     priority: 6,
   },
-  { kind: "ADRESSE", pattern: new RegExp(`(?<!\\d)\\d{5}\\s+${NAME}(?:[ -]${NAME})*`, "gu"), priority: 4 },
-  { kind: "ADRESSE", pattern: new RegExp(`${NAME}(?:[ -]${NAME})*\\s*\\(\\d{5}\\)`, "gu"), priority: 4 },
+  {
+    kind: "ADRESSE",
+    pattern: new RegExp(`(?<!\\d)\\d{5}\\s+${NAME}(?:[ -]${NAME})*`, "gu"),
+    priority: 4,
+  },
+  {
+    kind: "ADRESSE",
+    pattern: new RegExp(`${NAME}(?:[ -]${NAME})*\\s*\\(\\d{5}\\)`, "gu"),
+    priority: 4,
+  },
   {
     kind: "PERSONNE",
     pattern: new RegExp(`(?<![\\p{L}])(?:M\\.|Mme|Mlle|Madame|Monsieur|Mr)\\s+(${NAME_SEQ})`, "gu"),
@@ -261,7 +296,10 @@ const RULES: Rule[] = [
   },
   {
     kind: "ENTREPRISE",
-    pattern: new RegExp(`(?<![\\p{L}])(?:[Ll]a\\s+)?(?:[Ss]ociété|${FORMES})\\s+(${CO_NAME})`, "gu"),
+    pattern: new RegExp(
+      `(?<![\\p{L}])(?:[Ll]a\\s+)?(?:[Ss]ociété|${FORMES})\\s+(${CO_NAME})`,
+      "gu",
+    ),
     group: 1,
     priority: 5,
   },
@@ -273,7 +311,10 @@ const RULES: Rule[] = [
   },
   {
     kind: "ENTREPRISE",
-    pattern: new RegExp(`(?<![\\p{L}])(?:${CO_PREFIX})\\s+(?:${CO_WORD}[ \\t]+){0,2}[\\p{Lu}][\\p{L}'’&-]*(?:[ \\t]+${CO_WORD}){0,3}`, "gu"),
+    pattern: new RegExp(
+      `(?<![\\p{L}])(?:${CO_PREFIX})\\s+(?:${CO_WORD}[ \\t]+){0,2}[\\p{Lu}][\\p{L}'’&-]*(?:[ \\t]+${CO_WORD}){0,3}`,
+      "gu",
+    ),
     priority: 4,
   },
 ];
@@ -319,7 +360,10 @@ function collect(text: string, keep: string[]): Span[] {
   const spans: Span[] = [];
   const kept = keep.map(normalize);
   for (const rule of RULES) {
-    const re = new RegExp(rule.pattern.source, rule.pattern.flags.includes("d") ? rule.pattern.flags : `${rule.pattern.flags}d`);
+    const re = new RegExp(
+      rule.pattern.source,
+      rule.pattern.flags.includes("d") ? rule.pattern.flags : `${rule.pattern.flags}d`,
+    );
     for (const m of text.matchAll(re)) {
       const g = rule.group ?? 0;
       const raw = m[g];
@@ -331,7 +375,13 @@ function collect(text: string, keep: string[]): Span[] {
       if (isKept(value, kept)) continue;
       const start = idx[0] + Math.max(0, raw.indexOf(value));
       if (rule.check && !rule.check(value, text, start)) continue;
-      spans.push({ start, end: start + value.length, kind: rule.kind, value, priority: rule.priority ?? 1 });
+      spans.push({
+        start,
+        end: start + value.length,
+        kind: rule.kind,
+        value,
+        priority: rule.priority ?? 1,
+      });
     }
   }
   return spans;
@@ -339,7 +389,9 @@ function collect(text: string, keep: string[]): Span[] {
 
 const looksLikeName = (s: string) => {
   const words = s.trim().split(/\s+/);
-  return words.length >= 2 && words.length <= 4 && words.every((w) => /^\p{Lu}[\p{L}'’-]+$/u.test(w));
+  return (
+    words.length >= 2 && words.length <= 4 && words.every((w) => /^\p{Lu}[\p{L}'’-]+$/u.test(w))
+  );
 };
 
 // Noms de personnes trouvés hors des règles : en-tête de CV (« LÉA FONTANEL »), auteur du fichier
@@ -348,11 +400,20 @@ const looksLikeName = (s: string) => {
 const COMPANY_WORDS =
   /(?<![\p{L}])(?:assurances?|mutuelles?|soci[ée]t[ée]|sarl|sas|sasu|eurl|groupe|cabinet|agence|imprimerie|banque|boulangerie|garage|atelier|studio|h[ôo]tel|laboratoire|clinique|signal[ée]tique|services?|conseil|immobili[eè]re?)(?![\p{L}])/iu;
 
-function collectNames(text: string, fileName: string, metaAuthor: string): { kind: Kind; value: string }[] {
+function collectNames(
+  text: string,
+  fileName: string,
+  metaAuthor: string,
+): { kind: Kind; value: string }[] {
   const out: { kind: Kind; value: string }[] = [];
   const { header } = detectNameTokens(text, fileName, metaAuthor);
-  if (header) out.push({ kind: COMPANY_WORDS.test(header) ? "ENTREPRISE" : "PERSONNE", value: header });
-  if (looksLikeName(metaAuthor)) out.push({ kind: COMPANY_WORDS.test(metaAuthor) ? "ENTREPRISE" : "PERSONNE", value: metaAuthor.trim() });
+  if (header)
+    out.push({ kind: COMPANY_WORDS.test(header) ? "ENTREPRISE" : "PERSONNE", value: header });
+  if (looksLikeName(metaAuthor))
+    out.push({
+      kind: COMPANY_WORDS.test(metaAuthor) ? "ENTREPRISE" : "PERSONNE",
+      value: metaAuthor.trim(),
+    });
   for (const m of text.matchAll(/([\p{L}-]+)[._]([\p{L}-]+)@/gu)) {
     for (const pair of [`${m[1]} ${m[2]}`, `${m[2]} ${m[1]}`]) {
       const found = text.match(flexPattern(pair))?.[0];
@@ -371,7 +432,9 @@ function initialsOf(name: string) {
 
 function findEntry(table: Table, kind: Kind, value: string) {
   const k = keyOf(kind, value);
-  return table.entries.find((e) => e.kind === kind && [e.value, ...e.variants].some((v) => keyOf(kind, v) === k));
+  return table.entries.find(
+    (e) => e.kind === kind && [e.value, ...e.variants].some((v) => keyOf(kind, v) === k),
+  );
 }
 
 function getOrCreate(table: Table, kind: Kind, raw: string): Entry {
@@ -392,13 +455,22 @@ function getOrCreate(table: Table, kind: Kind, raw: string): Entry {
 
 export type PseudonymizeResult = { text: string; replacements: Replacement[]; leaks: string[] };
 
-export function pseudonymize(text: string, table: Table, options: PseudonymizeOptions = {}): PseudonymizeResult {
+export function pseudonymize(
+  text: string,
+  table: Table,
+  options: PseudonymizeOptions = {},
+): PseudonymizeResult {
   const keep = [...DEFAULT_KEEP, ...(options.keep ?? [])];
   const spans = collect(text, keep);
 
   // Valeurs à rechercher partout dans le texte : entités trouvées par les règles, noms d'en-tête,
   // termes manuels, et tout ce que la table connaît déjà (cohérence d'un document à l'autre).
-  type Wanted = { kind: Kind; value: string; capitalOnly?: boolean; canonical?: string | undefined };
+  type Wanted = {
+    kind: Kind;
+    value: string;
+    capitalOnly?: boolean;
+    canonical?: string | undefined;
+  };
   const propagate: Wanted[] = [];
   for (const found of collectNames(text, options.fileName ?? "", options.metaAuthor ?? "")) {
     if (!isGeneric(found.value)) propagate.push(found);
@@ -408,7 +480,8 @@ export function pseudonymize(text: string, table: Table, options: PseudonymizeOp
   for (const e of table.entries) {
     if (CONTEXT_ONLY.has(e.kind)) continue;
     // Entrée générique enregistrée par une version précédente (« ADRESSE ») : ignorée.
-    for (const v of [e.value, ...e.variants]) if (!isGeneric(v)) propagate.push({ kind: e.kind, value: v });
+    for (const v of [e.value, ...e.variants])
+      if (!isGeneric(v)) propagate.push({ kind: e.kind, value: v });
   }
 
   // Pour chaque personne : nom de famille seul (avec majuscule, même étiquette que le nom complet)
@@ -440,17 +513,27 @@ export function pseudonymize(text: string, table: Table, options: PseudonymizeOp
     for (const m of text.matchAll(re)) {
       if (p.capitalOnly && !/^\p{Lu}/u.test(m[0])) continue;
       const start = m.index ?? 0;
-      spans.push({ start, end: start + m[0].length, kind: p.kind, value: m[0], priority: 3, canonical: p.canonical });
+      spans.push({
+        start,
+        end: start + m[0].length,
+        kind: p.kind,
+        value: m[0],
+        priority: 3,
+        canonical: p.canonical,
+      });
     }
   }
 
   // Chevauchements : on garde le passage le plus long, puis la règle la plus prioritaire.
-  spans.sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start) || b.priority - a.priority);
+  spans.sort(
+    (a, b) => a.start - b.start || b.end - b.start - (a.end - a.start) || b.priority - a.priority,
+  );
   const chosen: Span[] = [];
   for (const s of spans) {
     const last = chosen[chosen.length - 1];
     if (last && s.start < last.end) {
-      if (s.end - s.start > last.end - last.start && s.start === last.start) chosen[chosen.length - 1] = s;
+      if (s.end - s.start > last.end - last.start && s.start === last.start)
+        chosen[chosen.length - 1] = s;
       continue;
     }
     chosen.push(s);
@@ -461,7 +544,9 @@ export function pseudonymize(text: string, table: Table, options: PseudonymizeOp
   const replacements: Replacement[] = [];
   for (const s of chosen) {
     // Nom de famille seul : rangé sous le nom complet, sans devenir une variante cherchée partout.
-    const entry = s.canonical ? getOrCreate(table, s.kind, s.canonical) : getOrCreate(table, s.kind, s.value);
+    const entry = s.canonical
+      ? getOrCreate(table, s.kind, s.canonical)
+      : getOrCreate(table, s.kind, s.value);
     let label = entry.label;
     if (s.canonical) {
       entry.surname ??= s.value;
@@ -479,11 +564,14 @@ export function pseudonymize(text: string, table: Table, options: PseudonymizeOp
 // Tolère « [ PERSONNE_1 ] » ou « [personne_1] » ; une étiquette inconnue est laissée telle quelle.
 export function restore(text: string, table: Table) {
   const byLabel = new Map(table.entries.map((e) => [e.label, e]));
-  return text.replace(/\[\s*([A-Za-z]+(?:_[A-Za-z]+)*_\d+)(_NOM)?\s*\]/g, (m, label: string, nom?: string) => {
-    const entry = byLabel.get(label.toUpperCase());
-    if (!entry) return m;
-    return nom ? (entry.surname ?? entry.value) : entry.value;
-  });
+  return text.replace(
+    /\[\s*([A-Za-z]+(?:_[A-Za-z]+)*_\d+)(_NOM)?\s*\]/g,
+    (m, label: string, nom?: string) => {
+      const entry = byLabel.get(label.toUpperCase());
+      if (!entry) return m;
+      return nom ? (entry.surname ?? entry.value) : entry.value;
+    },
+  );
 }
 
 // Contrôle final avant envoi : aucune valeur connue de la table ne doit subsister dans le texte.

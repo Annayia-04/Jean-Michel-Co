@@ -8,11 +8,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Coque } from "@/components/jm/Coque";
 import { VisiteReglages } from "@/components/jm/VisiteReglages";
-import {
-  enregistrerPreference,
-  lirePreference,
-  type PreferenceTheme,
-} from "@/lib/theme-nuit";
+import { enregistrerPreference, lirePreference, type PreferenceTheme } from "@/lib/theme-nuit";
 import { CriterionDialog } from "@/components/CampaignDialogs";
 import {
   AlertDialog,
@@ -188,9 +184,17 @@ function ApparenceSection() {
         <legend className="text-sm font-medium">Registre d'affichage</legend>
         {(
           [
-            { value: "auto", label: "Automatique", help: "Sombre de 18 h à 6 h, clair le reste du temps." },
+            {
+              value: "auto",
+              label: "Automatique",
+              help: "Sombre de 18 h à 6 h, clair le reste du temps.",
+            },
             { value: "clair", label: "Clair", help: "Papier et encre, quelle que soit l'heure." },
-            { value: "sombre", label: "Sombre", help: "La pièce de nuit, quelle que soit l'heure." },
+            {
+              value: "sombre",
+              label: "Sombre",
+              help: "La pièce de nuit, quelle que soit l'heure.",
+            },
           ] as const
         ).map((option) => (
           <label
@@ -549,8 +553,8 @@ function IaSection({ settings }: { settings: PublicSettings }) {
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">IA de l'assistant Jean Michel</legend>
           <p className="text-xs text-muted-foreground">
-            Réglée à part : l'assistant enchaîne plusieurs étapes, ce qui est long en local. Dans les
-            deux cas, seuls des textes pseudonymisés et validés lui sont confiés.
+            Réglée à part : l'assistant enchaîne plusieurs étapes, ce qui est long en local. Dans
+            les deux cas, seuls des textes pseudonymisés et validés lui sont confiés.
           </p>
           {(
             [
@@ -588,9 +592,9 @@ function IaSection({ settings }: { settings: PublicSettings }) {
                 aria-describedby="ollama-model-help"
               />
               <p id="ollama-model-help" className="text-xs text-muted-foreground">
-                Nom du modèle dans Ollama. Par défaut « mistral:7b » (environ 4,4 Go). « qwen2.5:3b »
-                (environ 2 Go) tient dans 4 Go de mémoire vidéo et répond plus vite sur un petit poste ;
-                le choix entre les deux reste à confirmer. Pour l'installer :{" "}
+                Nom du modèle dans Ollama. Par défaut « mistral:7b » (environ 4,4 Go). « qwen2.5:3b
+                » (environ 2 Go) tient dans 4 Go de mémoire vidéo et répond plus vite sur un petit
+                poste ; le choix entre les deux reste à confirmer. Pour l'installer :{" "}
                 <code className="font-mono">ollama pull {ollamaModel || "mistral:7b"}</code>
               </p>
             </div>

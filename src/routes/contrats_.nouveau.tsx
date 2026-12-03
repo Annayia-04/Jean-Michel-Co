@@ -13,7 +13,9 @@ import { docxBlob } from "@/lib/word-export";
 
 export const Route = createFileRoute("/contrats_/nouveau")({
   validateSearch: (s: Record<string, unknown>): { modele?: string } =>
-    typeof s["modele"] === "string" && /^[0-9a-f-]{36}$/i.test(s["modele"]) ? { modele: s["modele"] } : {},
+    typeof s["modele"] === "string" && /^[0-9a-f-]{36}$/i.test(s["modele"])
+      ? { modele: s["modele"] }
+      : {},
   loader: () => tplList(),
   component: NewContractPage,
 });
@@ -24,7 +26,12 @@ function NewContractPage() {
   const { orgName } = Route.useRouteContext();
   const navigate = useNavigate();
   const router = useRouter();
-  const [current, setCurrent] = useState<{ id: string; name: string; body: string; fields: string[] } | null>(null);
+  const [current, setCurrent] = useState<{
+    id: string;
+    name: string;
+    body: string;
+    fields: string[];
+  } | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [title, setTitle] = useState("");
 
@@ -39,10 +46,15 @@ function NewContractPage() {
         setValues(Object.fromEntries(t.fields.map((f) => [f, ""])));
         setTitle(t.name);
       })
-      .catch((e: unknown) => toast.error(e instanceof Error && e.message ? e.message : "Modèle illisible."));
+      .catch((e: unknown) =>
+        toast.error(e instanceof Error && e.message ? e.message : "Modèle illisible."),
+      );
   }, [modele]);
 
-  const filled = useMemo(() => (current ? fillTemplate(current.body, values) : ""), [current, values]);
+  const filled = useMemo(
+    () => (current ? fillTemplate(current.body, values) : ""),
+    [current, values],
+  );
   const missing = current ? current.fields.filter((f) => !values[f]?.trim()).length : 0;
 
   async function download() {
@@ -70,13 +82,23 @@ function NewContractPage() {
 
   return (
     <AppShell>
-      <Link to="/contrats" className="text-sm text-muted-foreground hover:text-foreground">← Contrats</Link>
-      <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">Nouveau contrat depuis un modèle</h1>
+      <Link to="/contrats" className="text-sm text-muted-foreground hover:text-foreground">
+        ← Contrats
+      </Link>
+      <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">
+        Nouveau contrat depuis un modèle
+      </h1>
 
       {templates.length === 0 ? (
         <p className="mt-4 max-w-2xl text-muted-foreground">
           Aucun modèle pour l'instant. Dans{" "}
-          <Link to="/documents" search={{ dossier: "contrat_travail" }} className="text-primary hover:underline">Documents</Link>
+          <Link
+            to="/documents"
+            search={{ dossier: "contrat_travail" }}
+            className="text-primary hover:underline"
+          >
+            Documents
+          </Link>
           , choisissez un contrat de travail puis « Créer un modèle ».
         </p>
       ) : (
@@ -91,7 +113,12 @@ function NewContractPage() {
               >
                 {t.name} · {t.fields} champ{t.fields > 1 ? "s" : ""}
               </Link>
-              <Button size="sm" variant="ghost" onClick={() => void remove(t.id, t.name)} aria-label={`Supprimer le modèle ${t.name}`}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void remove(t.id, t.name)}
+                aria-label={`Supprimer le modèle ${t.name}`}
+              >
                 ✕
               </Button>
             </li>
@@ -99,20 +126,31 @@ function NewContractPage() {
         </ul>
       )}
 
-      {templates.length > 0 && !current && <p className="mt-4 text-sm text-muted-foreground">Choisissez un modèle.</p>}
+      {templates.length > 0 && !current && (
+        <p className="mt-4 text-sm text-muted-foreground">Choisissez un modèle.</p>
+      )}
 
       {current && (
         <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.2fr]">
           <section className="rounded-lg border border-border bg-card p-6">
-            <label className="block text-sm font-medium" htmlFor="doc-title">Titre du document</label>
-            <Input id="doc-title" value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1" />
+            <label className="block text-sm font-medium" htmlFor="doc-title">
+              Titre du document
+            </label>
+            <Input
+              id="doc-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="mt-1"
+            />
             <h2 className="mt-6 text-sm font-semibold">
               Informations du nouveau contrat{missing > 0 ? ` (${missing} à remplir)` : ""}
             </h2>
             <div className="mt-2 flex flex-col gap-3">
               {current.fields.map((f, i) => (
                 <div key={f}>
-                  <label className="block text-sm" htmlFor={`f-${i}`}>{f}</label>
+                  <label className="block text-sm" htmlFor={`f-${i}`}>
+                    {f}
+                  </label>
                   <Input
                     id={`f-${i}`}
                     value={values[f] ?? ""}
@@ -122,9 +160,12 @@ function NewContractPage() {
                 </div>
               ))}
             </div>
-            <Button className="mt-6" onClick={() => void download()}>Télécharger le Word</Button>
+            <Button className="mt-6" onClick={() => void download()}>
+              Télécharger le Word
+            </Button>
             <p className="mt-2 text-xs text-muted-foreground">
-              Un champ laissé vide devient « ________ » à compléter à la main. Faites relire le contrat avant signature.
+              Un champ laissé vide devient « ________ » à compléter à la main. Faites relire le
+              contrat avant signature.
             </p>
           </section>
           <section className="rounded-lg border border-border bg-card p-6">

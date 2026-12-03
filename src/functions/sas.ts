@@ -36,7 +36,9 @@ const choicesSchema = z.object({
   manual: z
     .array(z.object({ kind: z.enum(KINDS), value: z.string().trim().min(2).max(200) }))
     .max(200),
-  docType: z.enum(Object.keys(DOC_TYPES) as [keyof typeof DOC_TYPES, ...(keyof typeof DOC_TYPES)[]]).optional(),
+  docType: z
+    .enum(Object.keys(DOC_TYPES) as [keyof typeof DOC_TYPES, ...(keyof typeof DOC_TYPES)[]])
+    .optional(),
   dismissed: z.array(z.string().trim().min(1).max(200)).max(500).optional(),
 });
 
@@ -50,7 +52,11 @@ async function siBloque<T>(envoi: () => Promise<T>) {
     return { statut: "ok" as const, ...(await envoi()) };
   } catch (error) {
     if (error instanceof SortieBloquee) {
-      return { statut: "bloque" as const, message: error.message, motsAVerifier: error.motsAVerifier };
+      return {
+        statut: "bloque" as const,
+        message: error.message,
+        motsAVerifier: error.motsAVerifier,
+      };
     }
     throw error;
   }
@@ -65,7 +71,8 @@ export const sasReceive = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const file = data.get("file");
     if (!(file instanceof File)) throw new Error("Aucun fichier reçu.");
-    if (file.size > MAX_FILE_MB * 1024 * 1024) throw new Error(`Fichier trop lourd (${MAX_FILE_MB} Mo maximum).`);
+    if (file.size > MAX_FILE_MB * 1024 * 1024)
+      throw new Error(`Fichier trop lourd (${MAX_FILE_MB} Mo maximum).`);
     return receiveDocument(file.name, new Uint8Array(await file.arrayBuffer()));
   });
 
@@ -122,7 +129,9 @@ export const sasCopy = createServerFn({ method: "POST" })
       motsVerifies: motsVerifiesSchema,
     }),
   )
-  .handler(({ data }) => siBloque(() => copyForClaude(data.documentId, data.request, data.motsVerifies)));
+  .handler(({ data }) =>
+    siBloque(() => copyForClaude(data.documentId, data.request, data.motsVerifies)),
+  );
 
 export const sasStore = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -146,7 +155,9 @@ export const sasCampaignBrief = createServerFn({ method: "POST" })
 export const sasAddToCampaign = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ documentId: z.string().uuid(), campaignId: z.string().min(1).max(200) }))
-  .handler(({ data, context }) => addStoredToCampaign(data.documentId, data.campaignId, context.user.id));
+  .handler(({ data, context }) =>
+    addStoredToCampaign(data.documentId, data.campaignId, context.user.id),
+  );
 
 export const sasMoveStored = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -200,7 +211,8 @@ export const sasRestore = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     // Réponse collée depuis Claude : conservée avec le document, comme une réponse directe.
-    if (data.documentId) await saveAnswer(data.documentId, data.request ?? "", data.text, context.user.id);
+    if (data.documentId)
+      await saveAnswer(data.documentId, data.request ?? "", data.text, context.user.id);
     return restoreAnswer(data.text);
   });
 
@@ -241,9 +253,12 @@ export const sasBrouillon = createServerFn({ method: "POST" })
       data.dateEffet ? `Date d'effet : ${data.dateEffet}` : null,
       data.montant ? `Montant : ${data.montant}` : null,
     ].filter(Boolean);
-    const texte = [`# ${data.titre}`, ...(entete.length ? ["", ...entete] : []), "", data.corps].join(
-      String.fromCharCode(10),
-    );
+    const texte = [
+      `# ${data.titre}`,
+      ...(entete.length ? ["", ...entete] : []),
+      "",
+      data.corps,
+    ].join(String.fromCharCode(10));
 
     const docx = await docxBlob(texte, { title: data.titre, organisation: "" });
     const octets = new Uint8Array(await docx.arrayBuffer());

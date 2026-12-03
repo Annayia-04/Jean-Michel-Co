@@ -117,7 +117,9 @@ export function creerRegistre(options: {
       .sort((a, b) => a.creeLe - b.creeLe);
     while (siens.length >= maxParPersonne) envois.delete(siens.shift()!.id);
     if (envois.size >= maxTotal) {
-      throw new ApprobationRefusee("Trop d'envois en attente sur ce poste : réessayez dans quelques minutes.");
+      throw new ApprobationRefusee(
+        "Trop d'envois en attente sur ce poste : réessayez dans quelques minutes.",
+      );
     }
     const creeLe = maintenant();
     const copie = structuredClone(contenu);
@@ -142,11 +144,15 @@ export function creerRegistre(options: {
     }
     // Une autre personne ou une autre session : refus, sans effacer l'approbation de la titulaire.
     if (envoi.userId !== qui.userId || envoi.sessionId !== qui.sessionId) {
-      throw new ApprobationRefusee("Cet envoi a été préparé dans une autre session : préparez-le à nouveau.");
+      throw new ApprobationRefusee(
+        "Cet envoi a été préparé dans une autre session : préparez-le à nouveau.",
+      );
     }
     envois.delete(id);
     if (envoi.expireLe <= maintenant()) {
-      throw new ApprobationRefusee("Approbation expirée : relisez puis préparez l'envoi à nouveau.");
+      throw new ApprobationRefusee(
+        "Approbation expirée : relisez puis préparez l'envoi à nouveau.",
+      );
     }
     if (empreinteContenu(envoi, envoi.userId, envoi.sessionId) !== envoi.empreinte) {
       throw new ApprobationRefusee("Contenu modifié depuis l'approbation : rien n'est parti.");
@@ -170,7 +176,9 @@ export function verifierVersions(envoi: EnvoiPrepare, actuelles: Map<string, str
   for (const d of envoi.documents) {
     const actuelle = actuelles.get(d.id);
     if (!actuelle) {
-      throw new ApprobationRefusee("Un document de l'envoi a été supprimé depuis l'approbation : rien n'est parti.");
+      throw new ApprobationRefusee(
+        "Un document de l'envoi a été supprimé depuis l'approbation : rien n'est parti.",
+      );
     }
     if (actuelle !== d.empreinte) {
       throw new ApprobationRefusee(

@@ -120,7 +120,9 @@ export function messageDeBlocage(blocages: Blocage[]) {
   const parties = blocages.map((b) => {
     const morceaux = [
       b.fuites ? compter(b.fuites, ["donnée connue en clair", "données connues en clair"]) : "",
-      ...b.coordonnees.map((c) => compter(c.nombre, NOMS_COORDONNEES[c.kind] ?? ["coordonnée", "coordonnées"])),
+      ...b.coordonnees.map((c) =>
+        compter(c.nombre, NOMS_COORDONNEES[c.kind] ?? ["coordonnée", "coordonnées"]),
+      ),
       b.motsAVerifier.length
         ? `${compter(b.motsAVerifier.length, ["mot à vérifier", "mots à vérifier"])} (listés à l'écran)`
         : "",

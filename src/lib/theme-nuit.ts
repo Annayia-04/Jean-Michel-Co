@@ -58,8 +58,11 @@ export function appliquerThemeNuit() {
   appliquerTheme();
   // Repasse la frontière 18 h / 6 h même si l'onglet reste ouvert toute la journée ; inutile
   // quand un registre est forcé, mais la vérification ne coûte rien.
-  const minuterie = window.setInterval(() => {
-    if (lirePreference() === "auto") appliquerTheme();
-  }, 15 * 60 * 1000);
+  const minuterie = window.setInterval(
+    () => {
+      if (lirePreference() === "auto") appliquerTheme();
+    },
+    15 * 60 * 1000,
+  );
   return () => window.clearInterval(minuterie);
 }

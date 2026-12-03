@@ -11,7 +11,12 @@ import { FOLDER_LABELS } from "@/lib/sas";
 export const Route = createFileRoute("/corbeille")({
   loader: () => sasListTrash(),
   head: () => ({
-    meta: [{ name: "description", content: "Documents mis à la corbeille : restaurer ou supprimer définitivement." }],
+    meta: [
+      {
+        name: "description",
+        content: "Documents mis à la corbeille : restaurer ou supprimer définitivement.",
+      },
+    ],
   }),
   component: Corbeille,
 });
@@ -27,7 +32,9 @@ function Corbeille() {
   async function agir(id: string, action: "restaurer" | "supprimer", nom: string) {
     if (
       action === "supprimer" &&
-      !window.confirm(`Supprimer définitivement « ${nom} » ? Cette action ne peut pas être annulée.`)
+      !window.confirm(
+        `Supprimer définitivement « ${nom} » ? Cette action ne peut pas être annulée.`,
+      )
     ) {
       return;
     }
@@ -35,7 +42,11 @@ function Corbeille() {
     try {
       if (action === "restaurer") await sasRestoreStored({ data: { id } });
       else await sasDeleteForever({ data: { id } });
-      toast.success(action === "restaurer" ? "Document restauré dans son dossier." : "Document supprimé définitivement.");
+      toast.success(
+        action === "restaurer"
+          ? "Document restauré dans son dossier."
+          : "Document supprimé définitivement.",
+      );
       await router.invalidate();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Action impossible.");

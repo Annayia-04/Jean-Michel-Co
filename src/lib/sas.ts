@@ -118,7 +118,8 @@ export type SasPreview = {
 };
 
 // Formats acceptés par le Sas : ceux des CV, plus les photos (lues par OCR).
-export const SAS_ACCEPT = ".pdf,.docx,.doc,.odt,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg";
+export const SAS_ACCEPT =
+  ".pdf,.docx,.doc,.odt,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg";
 export const SAS_FORMATS_LABEL = "PDF (y compris scanné), Word, LibreOffice ou photo (JPEG, PNG)";
 
 // Détection du type de document par score : chaque indice rapporte des points selon l'endroit où il
@@ -192,11 +193,7 @@ const SIGNALS: Record<Exclude<DocType, "autre">, Signal[]> = {
 };
 
 const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[’`]/g, "'")
-    .toLowerCase();
+  s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’`]/g, "'").toLowerCase();
 
 export function scoreDocTypes(fileName: string, text: string) {
   const name = fold(fileName.replace(/[_-]+/g, " "));
@@ -206,7 +203,8 @@ export function scoreDocTypes(fileName: string, text: string) {
     .map((type) => ({
       type,
       score: SIGNALS[type].reduce(
-        (sum, [re, w]) => sum + (re.test(name) ? 3 * w : 0) + (re.test(head) ? 2 * w : 0) + (re.test(all) ? w : 0),
+        (sum, [re, w]) =>
+          sum + (re.test(name) ? 3 * w : 0) + (re.test(head) ? 2 * w : 0) + (re.test(all) ? w : 0),
         0,
       ),
     }))
@@ -232,13 +230,31 @@ export const PROMPTS = [
   {
     id: "resume",
     label: "Résumer le document",
-    types: ["contrat_travail", "avenant", "devis", "facture", "assurance", "appel_offres", "nda", "autre"],
+    types: [
+      "contrat_travail",
+      "avenant",
+      "devis",
+      "facture",
+      "assurance",
+      "appel_offres",
+      "nda",
+      "autre",
+    ],
     text: "Résume ce document en 10 lignes maximum : objet, parties, engagements principaux, montants et dates clés.",
   },
   {
     id: "vigilance",
     label: "Points de vigilance pour Signarama",
-    types: ["contrat_travail", "avenant", "devis", "facture", "assurance", "appel_offres", "nda", "autre"],
+    types: [
+      "contrat_travail",
+      "avenant",
+      "devis",
+      "facture",
+      "assurance",
+      "appel_offres",
+      "nda",
+      "autre",
+    ],
     text: "Tu conseilles Signarama Montpellier, agence de signalétique (enseignes, pose, vitrophanie). Liste les points de vigilance de ce document pour Signarama : clauses risquées ou illégales, obligations, délais, pénalités, éléments manquants. Classe-les du plus important au moins important et propose une formulation corrigée quand c'est utile.",
   },
   {
@@ -290,7 +306,12 @@ export const PROMPTS = [
     text: "Analyse cet accord de confidentialité du point de vue de Signarama Montpellier : informations couvertes, durée, obligations, exceptions, sanctions et clauses déséquilibrées. Indique ce que nous pouvons faire ou non avec ces informations, notamment les confier à un outil d'IA.",
   },
   { id: "libre", label: "Demande libre", types: Object.keys(DOC_TYPES), text: "" },
-] as const satisfies readonly { id: string; label: string; types: readonly string[]; text: string }[];
+] as const satisfies readonly {
+  id: string;
+  label: string;
+  types: readonly string[];
+  text: string;
+}[];
 
 // Demande d'évaluation d'un CV au regard d'une campagne de l'espace RH.
 export function cvRequestFor(brief: string) {

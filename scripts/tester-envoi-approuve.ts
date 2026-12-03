@@ -88,27 +88,45 @@ console.log("--- Approbation (§ 5.2) ---");
     "envoi approuvé : fournisseur appelé une fois avec le contenu exact",
     appels.length === 1 && appels[0]!.user === e.user && appels[0]!.system === e.system && !!r,
   );
-  verifier("modèle de l'approbation transmis au fournisseur", appels[0]?.modele === "modele-simule:3b");
+  verifier(
+    "modèle de l'approbation transmis au fournisseur",
+    appels[0]?.modele === "modele-simule:3b",
+  );
 
   // 2. Rejeu du même jeton.
-  verifier("rejeu refusé", !!(await refus(() => registre.consommer(e.id, alice), ApprobationRefusee)));
+  verifier(
+    "rejeu refusé",
+    !!(await refus(() => registre.consommer(e.id, alice), ApprobationRefusee)),
+  );
 
   // 3. Autre personne, autre session : refus, et l'approbation de la titulaire reste utilisable.
   const e2 = registre.preparer(alice, contenu("Liste les obligations de chaque partie."));
   verifier(
     "autre personne refusée",
-    !!(await refus(() => registre.consommer(e2.id, { userId: "u-bob", sessionId: "s-bob" }), ApprobationRefusee)),
+    !!(await refus(
+      () => registre.consommer(e2.id, { userId: "u-bob", sessionId: "s-bob" }),
+      ApprobationRefusee,
+    )),
   );
   verifier(
     "même personne, autre session refusée",
-    !!(await refus(() => registre.consommer(e2.id, { ...alice, sessionId: "s-alice-2" }), ApprobationRefusee)),
+    !!(await refus(
+      () => registre.consommer(e2.id, { ...alice, sessionId: "s-alice-2" }),
+      ApprobationRefusee,
+    )),
   );
-  verifier("titulaire : approbation toujours valable après ces tentatives", registre.consommer(e2.id, alice).id === e2.id);
+  verifier(
+    "titulaire : approbation toujours valable après ces tentatives",
+    registre.consommer(e2.id, alice).id === e2.id,
+  );
 
   // 4. Expiration.
   const e3 = registre.preparer(alice, contenu("Résume ce document."));
   horloge += 15 * 60_000 + 1;
-  verifier("approbation expirée refusée", !!(await refus(() => registre.consommer(e3.id, alice), ApprobationRefusee)));
+  verifier(
+    "approbation expirée refusée",
+    !!(await refus(() => registre.consommer(e3.id, alice), ApprobationRefusee)),
+  );
 
   // 5. Double clic simultané : un seul envoi part.
   const avant = appels.length;
@@ -129,7 +147,10 @@ console.log("--- Approbation (§ 5.2) ---");
     (e5.destination as { cle: string }).cle = "openai:autre";
   }, TypeError);
   verifier("contenu figé (message et destination non modifiables)", !!modif && !!modifDestination);
-  verifier("contenu intact après tentative", registre.consommer(e5.id, alice).user.startsWith("Résume"));
+  verifier(
+    "contenu intact après tentative",
+    registre.consommer(e5.id, alice).user.startsWith("Résume"),
+  );
 
   // 7. Nouvelle demande pour le même document : l'ancienne approbation est caduque.
   const e6 = registre.preparer(alice, contenu("Première formulation."));
@@ -145,7 +166,10 @@ console.log("--- Approbation (§ 5.2) ---");
   const pris = registre.consommer(e8.id, alice);
   verifier(
     "nouvelle version du document refusée",
-    !!(await refus(() => verifierVersions(pris, new Map([["doc-1", empreinteTexte(document + " modifié")]])), ApprobationRefusee)),
+    !!(await refus(
+      () => verifierVersions(pris, new Map([["doc-1", empreinteTexte(document + " modifié")]])),
+      ApprobationRefusee,
+    )),
   );
   verifier(
     "document supprimé refusé",
@@ -153,59 +177,118 @@ console.log("--- Approbation (§ 5.2) ---");
   );
   verifier(
     "même version acceptée",
-    !(await refus(() => verifierVersions(pris, new Map([["doc-1", empreinteTexte(document)]])), ApprobationRefusee)),
+    !(await refus(
+      () => verifierVersions(pris, new Map([["doc-1", empreinteTexte(document)]])),
+      ApprobationRefusee,
+    )),
   );
 
   // 9. Destination changée dans les Réglages entre l'approbation et l'envoi.
   verifier(
     "destination changée refusée",
     !!(await refus(
-      () => verifierDestination(pris, { ...local, provider: "openai", modele: "m", cle: "openai:m", horsDuPoste: true }),
+      () =>
+        verifierDestination(pris, {
+          ...local,
+          provider: "openai",
+          modele: "m",
+          cle: "openai:m",
+          horsDuPoste: true,
+        }),
       ApprobationRefusee,
     )),
   );
 
   // 10. Bornes : 5 en attente par personne (la plus ancienne tombe), 200 au total.
-  const petit = creerRegistre({ ttlMs: 60_000, maxParPersonne: 2, maxTotal: 3, maintenant: () => horloge });
+  const petit = creerRegistre({
+    ttlMs: 60_000,
+    maxParPersonne: 2,
+    maxTotal: 3,
+    maintenant: () => horloge,
+  });
   const a1 = petit.preparer(alice, { ...contenu("a"), origine: "o1" });
   petit.preparer(alice, { ...contenu("b"), origine: "o2" });
   petit.preparer(alice, { ...contenu("c"), origine: "o3" });
-  verifier("borne par personne : la plus ancienne est retirée", !petit.existe(a1.id) && petit.taille() === 2);
+  verifier(
+    "borne par personne : la plus ancienne est retirée",
+    !petit.existe(a1.id) && petit.taille() === 2,
+  );
   petit.preparer({ userId: "u-bob", sessionId: "s" }, { ...contenu("d"), origine: "o4" });
   verifier(
     "borne totale : refus au-delà",
-    !!(await refus(() => petit.preparer({ userId: "u-carl", sessionId: "s" }, { ...contenu("e"), origine: "o5" }), ApprobationRefusee)),
+    !!(await refus(
+      () =>
+        petit.preparer({ userId: "u-carl", sessionId: "s" }, { ...contenu("e"), origine: "o5" }),
+      ApprobationRefusee,
+    )),
   );
 }
 
-console.log("\n--- Contrôle avant l'appel (§ 5.1) : le fournisseur n'est jamais appelé si l'envoi bloque ---");
+console.log(
+  "\n--- Contrôle avant l'appel (§ 5.1) : le fournisseur n'est jamais appelé si l'envoi bloque ---",
+);
 {
   const cas: { nom: string; demande: string; secret: string }[] = [
-    { nom: "valeur connue de la table", demande: `Compare avec le contrat de ${valeurConnue}.`, secret: valeurConnue },
-    { nom: "e-mail inconnu de la table", demande: "Écris à jeanne.exemple@exemple.test pour la relancer.", secret: "jeanne.exemple@exemple.test" },
-    { nom: "téléphone inconnu de la table", demande: "Rappelle le 06 12 34 56 78 demain.", secret: "06 12 34 56 78" },
-    { nom: "téléphone international", demande: "Son numéro : +33 6 12 34 56 78.", secret: "+33 6 12 34 56 78" },
-    { nom: "nom propre non vérifié", demande: "Compare avec le contrat de Martine Inventée.", secret: "Martine Inventée" },
+    {
+      nom: "valeur connue de la table",
+      demande: `Compare avec le contrat de ${valeurConnue}.`,
+      secret: valeurConnue,
+    },
+    {
+      nom: "e-mail inconnu de la table",
+      demande: "Écris à jeanne.exemple@exemple.test pour la relancer.",
+      secret: "jeanne.exemple@exemple.test",
+    },
+    {
+      nom: "téléphone inconnu de la table",
+      demande: "Rappelle le 06 12 34 56 78 demain.",
+      secret: "06 12 34 56 78",
+    },
+    {
+      nom: "téléphone international",
+      demande: "Son numéro : +33 6 12 34 56 78.",
+      secret: "+33 6 12 34 56 78",
+    },
+    {
+      nom: "nom propre non vérifié",
+      demande: "Compare avec le contrat de Martine Inventée.",
+      secret: "Martine Inventée",
+    },
   ];
   for (const c of cas) {
     const avant = appels.length;
     const e = registre.preparer(alice, contenu(c.demande));
-    const erreur = await refus(() => envoyerApprouve(registre.consommer(e.id, alice), table, fournisseur), SortieBloquee);
+    const erreur = await refus(
+      () => envoyerApprouve(registre.consommer(e.id, alice), table, fournisseur),
+      SortieBloquee,
+    );
     verifier(`${c.nom} : bloqué, fournisseur non appelé`, !!erreur && appels.length === avant);
-    verifier(`${c.nom} : aucune valeur dans le message d'erreur`, !!erreur && !erreur.message.includes(c.secret), erreur?.message.slice(0, 90));
+    verifier(
+      `${c.nom} : aucune valeur dans le message d'erreur`,
+      !!erreur && !erreur.message.includes(c.secret),
+      erreur?.message.slice(0, 90),
+    );
   }
   // Un mot confirmé « pas confidentiel » par la personne lève le blocage, rien d'autre.
   const avant = appels.length;
-  const e = registre.preparer(alice, contenu("Compare avec le contrat de Martine Inventée.", ["Martine Inventée"]));
+  const e = registre.preparer(
+    alice,
+    contenu("Compare avec le contrat de Martine Inventée.", ["Martine Inventée"]),
+  );
   await envoyerApprouve(registre.consommer(e.id, alice), table, fournisseur);
   verifier("mot confirmé par la personne : envoi accepté", appels.length === avant + 1);
   // Consignes système contrôlées elles aussi.
   const avant2 = appels.length;
-  const e2 = registre.preparer(alice, { ...contenu("Résume."), system: `Consignes : écrire à ${valeurConnue}.` });
+  const e2 = registre.preparer(alice, {
+    ...contenu("Résume."),
+    system: `Consignes : écrire à ${valeurConnue}.`,
+  });
   verifier(
     "valeur connue dans les consignes système : bloqué",
-    !!(await refus(() => envoyerApprouve(registre.consommer(e2.id, alice), table, fournisseur), SortieBloquee)) &&
-      appels.length === avant2,
+    !!(await refus(
+      () => envoyerApprouve(registre.consommer(e2.id, alice), table, fournisseur),
+      SortieBloquee,
+    )) && appels.length === avant2,
   );
 }
 

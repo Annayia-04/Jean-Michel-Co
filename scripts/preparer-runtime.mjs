@@ -42,7 +42,8 @@ for (const fichier of readdirSync(noyau)) {
 // Le dossier du modèle est donné par le paquet lui-même : ne pas recopier « 4.0.0 » en dur.
 const fra = require("@tesseract.js-data/fra");
 for (const fichier of readdirSync(fra.langPath)) {
-  if (fichier.startsWith("fra.")) copies.push([join(fra.langPath, fichier), join(runtime, fichier)]);
+  if (fichier.startsWith("fra."))
+    copies.push([join(fra.langPath, fichier), join(runtime, fichier)]);
 }
 
 // --- dictée locale : onnxruntime (moteur de Whisper) ---
@@ -55,10 +56,13 @@ const onnx = racinePaquet("onnxruntime-node");
 // Le paquet entier est recopié sous `node_modules` : c'est là que Node le cherche depuis
 // `.output/server`, et transformers l'importe lui-même — on ne peut pas lui donner de chemin.
 const onnxCible = join(racine, ".output", "server", "node_modules", "onnxruntime-node");
-copyFileSync(join(onnx, "package.json"), (() => {
-  mkdirSync(onnxCible, { recursive: true });
-  return join(onnxCible, "package.json");
-})());
+copyFileSync(
+  join(onnx, "package.json"),
+  (() => {
+    mkdirSync(onnxCible, { recursive: true });
+    return join(onnxCible, "package.json");
+  })(),
+);
 cpSync(join(onnx, "dist"), join(onnxCible, "dist"), { recursive: true });
 
 // `onnxruntime-node` s'appuie sur `onnxruntime-common` : le bundler embarque le premier mais pas
