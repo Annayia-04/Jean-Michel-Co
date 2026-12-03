@@ -155,6 +155,25 @@ function lireBiscuit(headers: Headers, nom: string): string | null {
   return null;
 }
 
+// Session d'un poste (application de bureau) : une par lancement du serveur. Les approbations
+// d'envoi y sont rattachées ; elles ne survivent donc pas à un redémarrage (elles sont en mémoire).
+const SESSION_DU_POSTE = `poste:${crypto.randomUUID()}`;
+
+// Personne connectée et identifiant de sa session. L'identifiant ne part jamais au navigateur :
+// il sert à lier une approbation d'envoi à la session qui l'a donnée (directive § 5.2).
+export async function lireSession(
+  headers: Headers,
+): Promise<{ user: SessionUser; sessionId: string } | null> {
+  if (estPosteDeTravail() && modeSession(headers) !== "compte") {
+    const user = await getSessionUser(headers);
+    return user ? { user, sessionId: SESSION_DU_POSTE } : null;
+  }
+  const auth = await getAuth();
+  const result = await auth.api.getSession({ headers });
+  const user = result ? await getSessionUser(headers) : null;
+  return result && user ? { user, sessionId: `compte:${result.session.id}` } : null;
+}
+
 export async function getSessionUser(headers: Headers): Promise<SessionUser | null> {
   // Bureau : une seule session, celle du poste. Aucun mot de passe à demander à des collègues
   // pour lire des documents qui sont déjà dans leur dossier utilisateur.

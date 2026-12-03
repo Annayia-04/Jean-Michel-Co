@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -22,6 +22,15 @@ import {
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { campaigns, criteria, sasAnswers, sasDocuments, user } from "./db/schema";
+import {
+  creerRegistre,
+  empreinteTexte,
+  envoyerApprouve,
+  verifierDestination,
+  verifierVersions,
+  type Personne,
+  type Registre,
+} from "./approbation";
 import { destinationIa, generateText } from "./llm";
 import { purgeExpired } from "./purge";
 import { loadTable, updateTable } from "./correspondance";
@@ -406,78 +415,67 @@ export async function controlerEnvoiSas(labeledText: string, request: string, mo
   ]);
 }
 
-// Approbation liée au contenu (lot L2 de l'audit, F2) : le navigateur n'envoie jamais le texte.
-// 1. prepareAsk relit la version validée enregistrée, la contrôle, et renvoie à la personne ce qui
-//    va partir (destination, demande) avec un jeton d'approbation à usage unique ;
-// 2. askAi, sur confirmation, recalcule l'empreinte (texte + demande + destination) : si l'un des
-//    trois a changé depuis, l'envoi est refusé et il faut une nouvelle validation.
-type Approbation = {
-  userId: string;
-  documentId: string;
-  request: string;
-  motsVerifies: string[];
-  empreinte: string;
-  createdAt: number;
-};
+// Approbation d'envoi (lot L2 de l'audit, directive du 3 décembre § 5.2), voir approbation.ts :
+// 1. prepareAsk relit la version validée enregistrée, la contrôle, construit le message EXACT qui
+//    partira (consignes + demande + texte étiqueté), fige la destination (fournisseur et modèle) et
+//    renvoie tout ce contenu à la personne, avec un jeton lié à sa session, à usage unique ;
+// 2. askAi, sur confirmation, consomme le jeton, vérifie que le document n'a pas changé de version
+//    et que la destination est la même, refait le contrôle commun puis envoie ce contenu-là.
+const ga = globalThis as unknown as { __jmRegistreSas?: Registre };
+const registre = (ga.__jmRegistreSas ??= creerRegistre({ ttlMs: 15 * 60_000 }));
 
-const APPROBATION_TTL_MS = 15 * 60_000;
-const ga = globalThis as unknown as { __jmApprobationsSas?: Map<string, Approbation> };
-const approbations = (ga.__jmApprobationsSas ??= new Map());
-
-function empreinteEnvoi(labeledText: string, request: string, destination: string) {
-  return createHash("sha256").update(JSON.stringify([labeledText, request, destination])).digest("hex");
-}
-
-export async function prepareAsk(documentId: string, request: string, motsVerifies: string[], userId: string) {
+export async function prepareAsk(
+  documentId: string,
+  request: string,
+  motsVerifies: string[],
+  qui: Personne,
+) {
   const doc = await storedForAi(documentId);
   await controlerEnvoiSas(doc.labeledText, request, motsVerifies);
   const destination = await destinationIa();
-  const limite = Date.now() - APPROBATION_TTL_MS;
-  for (const [k, v] of approbations) {
-    // Une seule approbation en cours par personne : la précédente devient caduque.
-    if (v.createdAt < limite || v.userId === userId) approbations.delete(k);
-  }
-  const approvalId = randomUUID();
-  approbations.set(approvalId, {
-    userId,
-    documentId,
-    request,
-    motsVerifies,
-    empreinte: empreinteEnvoi(doc.labeledText, request, destination.cle),
-    createdAt: Date.now(),
+  const envoi = registre.preparer(qui, {
+    origine: `sas:${documentId}`,
+    system: SYSTEM_PROMPT,
+    user: buildClaudeMessage(request, doc.labeledText),
+    documents: [{ id: documentId, empreinte: empreinteTexte(doc.labeledText) }],
+    destination,
+    canaux: [{ nom: "La demande", texte: request, verifierMots: true, motsAcceptes: motsVerifies }],
   });
   return {
-    approvalId,
+    approvalId: envoi.id,
     destination: destination.libelle,
     horsDuPoste: destination.horsDuPoste,
     request,
-    caracteres: doc.labeledText.length,
+    // Contenu complet qui partira, tel quel : consignes et message (demande + texte étiqueté).
+    consignes: envoi.system,
+    message: envoi.user,
+    caracteres: envoi.system.length + envoi.user.length,
+    expireLe: new Date(envoi.expireLe).toISOString(),
   };
 }
 
-export async function askAi(approvalId: string, userId: string) {
-  const a = approbations.get(approvalId);
-  if (!a || a.userId !== userId || Date.now() - a.createdAt > APPROBATION_TTL_MS) {
-    throw new Error("Approbation expirée ou déjà utilisée : relancez l'envoi.");
-  }
-  approbations.delete(approvalId); // usage unique
-  const doc = await storedForAi(a.documentId);
-  const destination = await destinationIa();
-  if (empreinteEnvoi(doc.labeledText, a.request, destination.cle) !== a.empreinte) {
-    throw new Error(
-      "Le document, la demande ou la destination a changé depuis votre approbation : rien n'est parti. Vérifiez puis renvoyez.",
-    );
-  }
-  await controlerEnvoiSas(doc.labeledText, a.request, a.motsVerifies);
-  const answer = await generateText({
-    system: SYSTEM_PROMPT,
-    user: buildClaudeMessage(a.request, doc.labeledText),
-    timeoutMs: 180_000,
-    maxRetries: 1,
-    provider: destination.provider,
-  });
+export async function askAi(approvalId: string, qui: Personne) {
+  const envoi = registre.consommer(approvalId, qui);
+  const documentId = envoi.documents[0]!.id;
+  const actuel = await storedForAi(documentId).catch(() => null);
+  verifierVersions(
+    envoi,
+    new Map([[documentId, actuel ? empreinteTexte(actuel.labeledText) : null]]),
+  );
+  verifierDestination(envoi, await destinationIa(envoi.destination.provider));
+  const answer = await envoyerApprouve(envoi, await loadTable(), (e) =>
+    generateText({
+      system: e.system,
+      user: e.user,
+      timeoutMs: 180_000,
+      maxRetries: 1,
+      provider: e.destination.provider,
+      model: e.destination.modele,
+    }),
+  );
   if (!answer) throw new Error("Réponse vide de l'IA : réessayez.");
-  await saveAnswer(a.documentId, a.request, answer, userId);
+  const request = envoi.canaux[0]?.texte ?? "";
+  await saveAnswer(documentId, request, answer, qui.userId);
   return { answer, ...(await restoreAnswer(answer)) };
 }
 

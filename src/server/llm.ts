@@ -1,7 +1,8 @@
+import type { Destination } from "./approbation";
 import { controlerSortie } from "./controle-sortie";
 import { openAiErrorMessage } from "./openai-errors";
 import { getAiConfig } from "./settings";
-import { demarrerMoteur, noterActivite } from "./runtime-local";
+import { demarrerMoteur, suivreGeneration } from "./runtime-local";
 
 // Point d'entrée unique de l'IA qui rédige (Sas, analyse des CV, consigne de la recruteuse).
 // Le fournisseur se choisit dans Paramètres › Intelligence artificielle :
@@ -21,7 +22,19 @@ export type GenerateOptions = {
   maxRetries?: number;
   // Fournisseur imposé (l'assistant a son propre réglage) ; sinon celui des Paramètres.
   provider?: "openai" | "ollama";
+  // Modèle imposé : celui de l'approbation, pour qu'un changement de réglage entre la validation
+  // et l'envoi ne fasse pas partir le texte vers un autre modèle que celui montré.
+  model?: string;
+  // Délai propre au modèle local (plus lent) ; par défaut 10 minutes.
+  localTimeoutMs?: number;
+  // Annulation par l'appelant (budget de l'assistant dépassé, page fermée…), transmise au moteur.
+  signal?: AbortSignal;
 };
+
+// Marque ajoutée à une réponse en texte libre coupée par la limite de longueur : la personne doit
+// savoir que la fin manque, plutôt que de lire une réponse tronquée comme si elle était complète.
+export const REPONSE_COUPEE =
+  "\n\n[Réponse coupée avant la fin : limite de longueur atteinte. Posez une question plus précise ou découpez le document.]";
 
 // Sur un ordinateur sans carte graphique, une longue réponse peut prendre plusieurs minutes.
 const LOCAL_TIMEOUT_MS = 10 * 60_000;
@@ -35,18 +48,20 @@ export const NO_OPENAI_KEY =
   "Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle, ou choisissez le modèle local.";
 
 // Destination réelle d'un envoi, telle qu'affichée avant confirmation et liée à l'approbation.
-export async function destinationIa(provider?: "openai" | "ollama") {
+export async function destinationIa(provider?: "openai" | "ollama"): Promise<Destination> {
   const config = await getAiConfig();
   const p = provider ?? config.provider;
   return p === "ollama"
     ? {
         provider: p,
+        modele: config.ollama.model,
         cle: `ollama:${config.ollama.model}`,
         libelle: `Modèle local ${config.ollama.model}, sur ce poste`,
         horsDuPoste: false,
       }
     : {
         provider: p,
+        modele: config.openai.model,
         cle: `openai:${config.openai.model}`,
         libelle: `OpenAI ${config.openai.model}, hors de ce poste`,
         horsDuPoste: true,
@@ -66,11 +81,15 @@ export async function generateText(options: GenerateOptions): Promise<string> {
     // Le moteur vit dans le dossier de données de l'application : on s'assure qu'il tourne avant
     // de lui parler, sinon le premier message d'un poste neuf échoue sans raison visible.
     await demarrerMoteur();
-    const reponse = await ollamaChat(config.ollama, options);
-    noterActivite();
-    return reponse;
+    // Le déchargement après inactivité ne doit pas tomber pendant une génération en cours.
+    return suivreGeneration(() =>
+      ollamaChat({ ...config.ollama, model: options.model ?? config.ollama.model }, options),
+    );
   }
-  return openAiResponse(config.openai, options);
+  return openAiResponse(
+    { ...config.openai, model: options.model ?? config.openai.model },
+    options,
+  );
 }
 
 // Réponse JSON validée par `parse` (un schéma zod). Le modèle local se trompe parfois de format :
@@ -110,7 +129,8 @@ async function openAiResponse(
     maxRetries: options.maxRetries ?? 1,
   });
   try {
-    const response = await client.responses.create({
+    const response = await client.responses.create(
+      {
       model: config.model,
       store: false, // OpenAI ne conserve pas la réponse
       input: [
@@ -129,11 +149,14 @@ async function openAiResponse(
             },
           }
         : {}),
-    });
+      },
+      options.signal ? { signal: options.signal } : undefined,
+    );
     if (options.json && response.status !== "completed") {
       throw new Error(`Réponse incomplète de l'IA (${response.status}).`);
     }
-    return response.output_text?.trim() ?? "";
+    const texte = response.output_text?.trim() ?? "";
+    return response.status === "incomplete" && texte ? texte + REPONSE_COUPEE : texte;
   } catch (error) {
     throw new Error(openAiErrorMessage(error, config.model));
   }
@@ -177,7 +200,10 @@ async function ollamaChat(
           num_predict: 900,
         },
       }),
-      signal: AbortSignal.timeout(LOCAL_TIMEOUT_MS),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(options.localTimeoutMs ?? LOCAL_TIMEOUT_MS),
+        ...(options.signal ? [options.signal] : []),
+      ]),
     });
   } catch (error) {
     throw new Error(ollamaNetworkMessage(error, config.url));
@@ -221,6 +247,7 @@ async function ollamaChat(
     );
   }
   answer = answer.trim();
+  if (answer && doneReason === "length") answer += REPONSE_COUPEE;
   if (!answer) {
     throw new Error(
       "Le modèle local n'a rien répondu : l'ordinateur manque peut-être de mémoire. Fermez des applications, puis réessayez.",

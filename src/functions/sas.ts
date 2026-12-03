@@ -24,7 +24,7 @@ import {
   validateDocument,
 } from "@/server/sas";
 import { SortieBloquee } from "@/server/controle-sortie";
-import { requireUser } from "./auth";
+import { personneEtSession, requireUser } from "./auth";
 import { docxBlob } from "@/lib/word-export";
 
 const choicesSchema = z.object({
@@ -96,14 +96,18 @@ export const sasPrepareAsk = createServerFn({ method: "POST" })
       motsVerifies: motsVerifiesSchema,
     }),
   )
-  .handler(({ data, context }) =>
-    siBloque(() => prepareAsk(data.documentId, data.request, data.motsVerifies, context.user.id)),
-  );
+  .handler(async ({ data }) => {
+    const qui = await personneEtSession();
+    return siBloque(() => prepareAsk(data.documentId, data.request, data.motsVerifies, qui));
+  });
 
 export const sasAsk = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ approvalId: z.string().uuid() }))
-  .handler(({ data, context }) => siBloque(() => askAi(data.approvalId, context.user.id)));
+  .handler(async ({ data }) => {
+    const qui = await personneEtSession();
+    return siBloque(() => askAi(data.approvalId, qui));
+  });
 
 // Copier-coller vers son propre Claude : texte relu sur le serveur, même contrôle que l'envoi direct.
 export const sasCopy = createServerFn({ method: "POST" })

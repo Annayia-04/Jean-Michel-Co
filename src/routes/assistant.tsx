@@ -280,13 +280,13 @@ function Assistant() {
     setJoints((j) => [...j, { id: d.id, fileName: d.fileName }]);
   }
 
-  async function preparer(demande: string, manual: ManualTerm[] = []) {
+  async function preparer(demande: string, manual: ManualTerm[] = [], motsVerifies: string[] = []) {
     const text = demande.trim();
     if (text.length < 3) return;
     setEtat("preparation");
     try {
       const p = await assistantPrepare({
-        data: { text, conversationId, manual, documentIds: joints.map((j) => j.id) },
+        data: { text, conversationId, manual, documentIds: joints.map((j) => j.id), motsVerifies },
       });
       setPrepared({ ...p, original: text, manual });
       setTexte("");
@@ -328,7 +328,13 @@ function Assistant() {
   function masquer(term: ManualTerm) {
     if (!prepared) return;
     setAjout("");
-    void preparer(prepared.original, [...prepared.manual, term]);
+    void preparer(prepared.original, [...prepared.manual, term], prepared.motsVerifies);
+  }
+
+  // Mot signalé confirmé « pas confidentiel » : la demande est repréparée (nouvelle validation).
+  function pasConfidentiel(mot: string) {
+    if (!prepared) return;
+    void preparer(prepared.original, prepared.manual, [...prepared.motsVerifies, mot]);
   }
 
   function modifier() {
@@ -820,7 +826,8 @@ function Assistant() {
                   {prepared.suspects.length ? (
                     <div className="jmc-suspects">
                       <p className="jmc-carte__aide">
-                        Mots restés lisibles : s'il s'agit d'un nom, masquez-le.
+                        Mots restés lisibles : masquez chaque nom, ou confirmez qu'il n'est pas
+                        confidentiel. L'envoi reste bloqué tant qu'il en reste.
                       </p>
                       <ul aria-label="Mots à vérifier">
                         {prepared.suspects.map((mot) => (
@@ -839,6 +846,14 @@ function Assistant() {
                               onClick={() => masquer({ kind: "ENTREPRISE", value: mot })}
                             >
                               Entreprise
+                            </button>
+                            <button
+                              type="button"
+                              className="jm-btn jm-btn--clair"
+                              aria-label={`${mot} n'est pas confidentiel`}
+                              onClick={() => pasConfidentiel(mot)}
+                            >
+                              Pas confidentiel
                             </button>
                           </li>
                         ))}
@@ -887,9 +902,31 @@ function Assistant() {
                       retours, toujours sans les noms.
                     </p>
                   ) : null}
+                  {/* P1 : destination et contenu complet visibles avant l'envoi. */}
+                  <p className="jmc-carte__aide">
+                    Destination : <strong>{prepared.destination}</strong>
+                  </p>
+                  <details className="jmc-oubli">
+                    <summary>Voir le message complet envoyé ({prepared.message.length.toLocaleString("fr-FR")} caractères)</summary>
+                    <pre
+                      tabIndex={0}
+                      style={{ whiteSpace: "pre-wrap", maxHeight: "18rem", overflow: "auto", fontSize: "12px" }}
+                    >
+                      {prepared.message}
+                    </pre>
+                    <p className="jmc-carte__aide">
+                      Les étapes suivantes n'ajoutent que les résultats des outils : listes sans nom
+                      (type, date) et texte étiqueté des documents joints ci-dessus.
+                    </p>
+                  </details>
                   <div className="jmc-boutons">
-                    <button type="button" className="jm-btn" onClick={() => void valider()}>
-                      Envoyer
+                    <button
+                      type="button"
+                      className="jm-btn"
+                      disabled={prepared.suspects.length > 0}
+                      onClick={() => void valider()}
+                    >
+                      {prepared.horsDuPoste ? "Envoyer hors du poste" : "Envoyer"}
                     </button>
                     <button type="button" className="jm-btn jm-btn--clair" onClick={modifier}>
                       Modifier

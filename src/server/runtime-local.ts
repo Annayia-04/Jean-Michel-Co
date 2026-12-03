@@ -170,10 +170,30 @@ let processus: ChildProcess | null = null;
 const INACTIVITE_MS = 10 * 60 * 1000;
 let minuterieDecharge: NodeJS.Timeout | null = null;
 
+// Générations en cours : tant qu'il y en a une, aucun déchargement (il couperait la réponse).
+let generationsEnCours = 0;
+
+/** Entoure une génération : pas de déchargement pendant, minuterie relancée après. */
+export async function suivreGeneration<T>(generer: () => Promise<T>): Promise<T> {
+  generationsEnCours += 1;
+  if (minuterieDecharge) clearTimeout(minuterieDecharge);
+  minuterieDecharge = null;
+  try {
+    return await generer();
+  } finally {
+    generationsEnCours -= 1;
+    noterActivite();
+  }
+}
+
 /** Appelé après chaque génération : repousse le déchargement. */
 export function noterActivite() {
   if (minuterieDecharge) clearTimeout(minuterieDecharge);
-  minuterieDecharge = setTimeout(() => void dechargerModeles(), INACTIVITE_MS);
+  minuterieDecharge = null;
+  if (generationsEnCours > 0) return;
+  minuterieDecharge = setTimeout(() => {
+    if (generationsEnCours === 0) void dechargerModeles();
+  }, INACTIVITE_MS);
   // Ne bloque pas l'arrêt du processus pour une simple minuterie.
   minuterieDecharge.unref?.();
 }

@@ -146,7 +146,10 @@ function SasPage() {
     destination: string;
     horsDuPoste: boolean;
     request: string;
+    consignes: string;
+    message: string;
     caracteres: number;
+    expireLe: string;
   } | null>(null);
   const [answer, setAnswer] = useState("");
   const [restored, setRestored] = useState<Restored | null>(null);
@@ -843,8 +846,27 @@ function SasPage() {
                 <dt className="text-muted-foreground">Demande</dt>
                 <dd className="whitespace-pre-wrap">{envoiPrepare.request}</dd>
                 <dt className="text-muted-foreground">Document</dt>
-                <dd>Version étiquetée validée ({envoiPrepare.caracteres.toLocaleString("fr-FR")} caractères)</dd>
+                <dd>Version étiquetée validée</dd>
+                <dt className="text-muted-foreground">Valable jusqu'à</dt>
+                <dd>{new Date(envoiPrepare.expireLe).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</dd>
               </dl>
+              {/* P1 : la personne voit le contenu complet qui partira, tel quel, et rien d'autre ne part. */}
+              <p className="mt-3 font-medium" id="envoi-contenu">
+                Contenu exact envoyé ({envoiPrepare.caracteres.toLocaleString("fr-FR")} caractères)
+              </p>
+              <pre
+                aria-labelledby="envoi-contenu"
+                tabIndex={0}
+                className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded border border-border bg-background p-2 font-mono text-xs"
+              >
+                {envoiPrepare.message}
+              </pre>
+              <details className="mt-2">
+                <summary className="cursor-pointer text-muted-foreground">Consignes envoyées avec le message</summary>
+                <pre className="mt-1 whitespace-pre-wrap rounded border border-border bg-background p-2 font-mono text-xs">
+                  {envoiPrepare.consignes}
+                </pre>
+              </details>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button disabled={busy} onClick={() => void askNow()}>
                   {busy
