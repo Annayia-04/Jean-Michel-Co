@@ -1,3 +1,4 @@
+import { controlerSortie } from "./controle-sortie";
 import { openAiErrorMessage } from "./openai-errors";
 import { getAiConfig } from "./settings";
 import { demarrerMoteur } from "./runtime-local";
@@ -32,6 +33,13 @@ export const NO_OPENAI_KEY =
   "Aucune clé OpenAI : renseignez-la dans Paramètres › Intelligence artificielle, ou choisissez le modèle local.";
 
 export async function generateText(options: GenerateOptions): Promise<string> {
+  // Filet commun à tous les appels (Sas, assistant, analyse, consigne) : aucune valeur connue de
+  // la table de correspondance ne part, ni dans le message, ni dans les consignes système.
+  // Les contrôles propres à chaque canal (mots à vérifier d'une demande libre) ont lieu avant.
+  await controlerSortie([
+    { nom: "Le message", texte: options.user },
+    { nom: "Les consignes", texte: options.system },
+  ]);
   const config = await getAiConfig();
   if ((options.provider ?? config.provider) === "ollama") {
     // Le moteur vit dans le dossier de données de l'application : on s'assure qu'il tourne avant

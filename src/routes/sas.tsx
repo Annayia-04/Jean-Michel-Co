@@ -16,6 +16,7 @@ import {
   sasAddToCampaign,
   sasAsk,
   sasBrouillon,
+  sasCopy,
   sasCampaignBrief,
   sasForget,
   sasLabelValues,
@@ -39,7 +40,6 @@ import {
   PROMPTS,
   SAS_ACCEPT,
   SAS_FORMATS_LABEL,
-  buildClaudeMessage,
   cvRequestFor,
   type DocType,
 } from "@/lib/sas";
@@ -135,6 +135,9 @@ function SasPage() {
   const [validatedText, setValidatedText] = useState("");
   const [promptId, setPromptId] = useState<string>(preset.demande ?? "resume");
   const [request, setRequest] = useState("");
+  // Contrôle commun avant envoi : mots de la demande signalés, et ceux confirmés non confidentiels.
+  const [blocage, setBlocage] = useState<{ message: string; mots: string[] } | null>(null);
+  const [motsVerifies, setMotsVerifies] = useState<string[]>([]);
   const [answer, setAnswer] = useState("");
   const [restored, setRestored] = useState<Restored | null>(null);
   const [taskSeconds, setTaskSeconds] = useState(0);
@@ -197,6 +200,8 @@ function SasPage() {
     setRestored(null);
     setStoredName(null);
     setStoredId(null);
+    setBlocage(null);
+    setMotsVerifies([]);
     suivant();
   }
 
@@ -261,7 +266,7 @@ function SasPage() {
     if (!preview) return;
     setBusy(true);
     try {
-      const v = await sasValidate({ data: { id: preview.id, keep, manual, docType } });
+      const v = await sasValidate({ data: { id: preview.id, keep, manual, docType, dismissed: r.dismissed } });
       setStoredId(v.storedId || null);
       setReviewSeconds(Math.round((Date.now() - r.reviewStart) / 1000));
       setValidatedText(v.labeledText);
@@ -273,15 +278,30 @@ function SasPage() {
     }
   }
 
-  async function copyForClaude() {
+  // Même contrôle que l'envoi direct : le serveur vérifie la demande avant de rendre le texte à copier.
+  async function copyForClaude(verifies = motsVerifies) {
     if (!request.trim()) {
       toast.error("Écrivez votre demande avant de copier.");
       return;
     }
-    await copyText(
-      buildClaudeMessage(request, validatedText),
-      "Copié : collez-le dans Claude, puis revenez coller sa réponse ici.",
-    );
+    try {
+      const c = await sasCopy({ data: { labeledText: validatedText, request, motsVerifies: verifies } });
+      if (c.statut === "bloque") {
+        setBlocage({ message: c.message, mots: c.motsAVerifier });
+        return;
+      }
+      setBlocage(null);
+      await copyText(c.message, "Copié : collez-le dans Claude, puis revenez coller sa réponse ici.");
+    } catch (e) {
+      toast.error(errorText(e, "Copie impossible."));
+    }
+  }
+
+  function confirmerMot(mot: string) {
+    const verifies = [...motsVerifies, mot];
+    setMotsVerifies(verifies);
+    const reste = (blocage?.mots ?? []).filter((m) => m !== mot);
+    setBlocage(reste.length && blocage ? { ...blocage, mots: reste } : null);
   }
 
   // CV : la demande reprend l'intitulé et les critères de la campagne choisie.
@@ -319,7 +339,14 @@ function SasPage() {
   async function askNow() {
     setBusy(true);
     try {
-      const r = await sasAsk({ data: { labeledText: validatedText, request, documentId: storedId ?? undefined } });
+      const r = await sasAsk({
+        data: { labeledText: validatedText, request, documentId: storedId ?? undefined, motsVerifies },
+      });
+      if (r.statut === "bloque") {
+        setBlocage({ message: r.message, mots: r.motsAVerifier });
+        return;
+      }
+      setBlocage(null);
       setAnswer(r.answer);
       setRestored({ restored: r.restored, replaced: r.replaced, unknown: r.unknown, alreadyClear: r.alreadyClear });
       setTaskSeconds(Math.round((Date.now() - taskStart) / 1000));
@@ -336,7 +363,7 @@ function SasPage() {
     if (!preview) return;
     setBusy(true);
     try {
-      await sasStore({ data: { id: preview.id, keep, manual, docType } });
+      await sasStore({ data: { id: preview.id, keep, manual, docType, dismissed: r.dismissed } });
       toast.success("Document stocké. Retrouvez-le dans « Documents stockés ».");
       reset();
       await router.invalidate();
@@ -400,6 +427,7 @@ function SasPage() {
       r.clear();
       setStoredName(doc.fileName);
       setStoredId(id);
+      setBlocage(null);
       setValidatedText(doc.labeledText);
       setDocType(doc.docType);
       setAnswer("");
@@ -667,13 +695,22 @@ function SasPage() {
 
       {step === "relecture" && preview && (
         <RelectureDocument r={r} headingRef={reviewHeading} position={lot}>
-          <Button className="w-full" disabled={busy || preview.leaks.length > 0} onClick={() => void validate()}>
+          {r.suspects.length > 0 && (
+            <p className="mb-2 text-sm text-amber-900" role="status">
+              {r.suspects.length === 1 ? "1 mot à vérifier" : `${r.suspects.length} mots à vérifier`} avant de valider.
+            </p>
+          )}
+          <Button
+            className="w-full"
+            disabled={busy || preview.leaks.length > 0 || r.suspects.length > 0}
+            onClick={() => void validate()}
+          >
             Valider et demander à l'IA
           </Button>
           <Button
             className="mt-2 w-full"
             variant="outline"
-            disabled={busy || preview.leaks.length > 0}
+            disabled={busy || preview.leaks.length > 0 || r.suspects.length > 0}
             onClick={() => void storeOnly()}
           >
             Enregistrer seulement
@@ -762,6 +799,24 @@ function SasPage() {
           )}
           <label className="mt-4 block text-sm font-medium" htmlFor="request">Votre demande (modifiable)</label>
           <Textarea id="request" rows={5} value={request} onChange={(e) => setRequest(e.target.value)} className="mt-1" />
+          {blocage && (
+            <div role="alert" className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              <p>{blocage.message}</p>
+              {blocage.mots.length > 0 && (
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {blocage.mots.map((mot) => (
+                    <li key={mot} className="flex items-center gap-2 rounded-md border border-amber-300 bg-white px-2 py-1">
+                      <span className="font-medium">{mot}</span>
+                      <Button size="sm" variant="ghost" onClick={() => confirmerMot(mot)} aria-label={`${mot} n'est pas confidentiel`}>
+                        Pas confidentiel
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-2 text-xs">Rien n'est parti. Corrigez la demande ou confirmez les mots, puis renvoyez.</p>
+            </div>
+          )}
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button disabled={busy || !request.trim()} onClick={() => void askNow()}>
               {busy ? "L'IA rédige sa réponse…" : "Envoyer à l'IA"}
@@ -786,7 +841,7 @@ function SasPage() {
             </summary>
             <div className="border-t border-border p-3">
               <div className="flex flex-wrap gap-3">
-                <Button variant="outline" onClick={() => void copyForClaude()}>1. Copier pour Claude</Button>
+                <Button variant="outline" disabled={busy} onClick={() => void copyForClaude()}>1. Copier pour Claude</Button>
                 <Button variant="outline" asChild>
                   <a href="https://claude.ai/new" target="_blank" rel="noreferrer">2. Ouvrir Claude</a>
                 </Button>
