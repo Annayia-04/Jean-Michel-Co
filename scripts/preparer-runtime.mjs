@@ -51,7 +51,7 @@ for (const fichier of readdirSync(fra.langPath)) {
 // Seule la cible Windows x64 est embarquée : l'installateur ne sert que ce poste, et les trois
 // autres plateformes pèsent 220 Mo de plus pour rien.
 // `require.resolve` rend `dist/index.js` : on remonte à la racine du paquet.
-const onnx = resolve(dirname(require.resolve("onnxruntime-node")), "..");
+const onnx = racinePaquet("onnxruntime-node");
 // Le paquet entier est recopié sous `node_modules` : c'est là que Node le cherche depuis
 // `.output/server`, et transformers l'importe lui-même — on ne peut pas lui donner de chemin.
 const onnxCible = join(racine, ".output", "server", "node_modules", "onnxruntime-node");
@@ -60,6 +60,23 @@ copyFileSync(join(onnx, "package.json"), (() => {
   return join(onnxCible, "package.json");
 })());
 cpSync(join(onnx, "dist"), join(onnxCible, "dist"), { recursive: true });
+
+// `onnxruntime-node` s'appuie sur `onnxruntime-common` : le bundler embarque le premier mais pas
+// le second, et l'application installée s'arrête sur « Cannot find module 'onnxruntime-common' ».
+// `require.resolve` rend un fichier profond (`dist/cjs/index.js`) : on remonte jusqu'au dossier
+// qui porte le `package.json`, sinon on recopie un sous-dossier et le paquet reste introuvable.
+function racinePaquet(nom) {
+  let dossier = dirname(require.resolve(nom));
+  for (let i = 0; i < 6; i += 1) {
+    if (existsSync(join(dossier, "package.json"))) return dossier;
+    dossier = resolve(dossier, "..");
+  }
+  throw new Error(`racine introuvable pour ${nom}`);
+}
+
+const commun = racinePaquet("onnxruntime-common");
+const communCible = join(racine, ".output", "server", "node_modules", "onnxruntime-common");
+cpSync(commun, communCible, { recursive: true });
 const greffon = join(onnx, "bin", "napi-v6", "win32", "x64");
 if (existsSync(greffon)) {
   cpSync(greffon, join(onnxCible, "bin", "napi-v6", "win32", "x64"), { recursive: true });
